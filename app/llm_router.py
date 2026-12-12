@@ -301,6 +301,10 @@ def chat(
     )
 
 
+def embed_model_name() -> str:
+    return os.getenv("OLLAMA_EMBED_MODEL", DEFAULT_EMBED_MODEL)
+
+
 def embed(texts: Sequence[str]) -> list[list[float]]:
     """Embed texts with the local Ollama embedding model (``OLLAMA_EMBED_MODEL``).
 
@@ -314,7 +318,7 @@ def embed(texts: Sequence[str]) -> list[list[float]]:
         check_egress(url)
         resp = httpx.post(
             url,
-            json={"model": os.getenv("OLLAMA_EMBED_MODEL", DEFAULT_EMBED_MODEL), "input": list(texts)},
+            json={"model": embed_model_name(), "input": list(texts)},
             timeout=httpx.Timeout(_env_float("OLLAMA_TIMEOUT_S", DEFAULT_OLLAMA_TIMEOUT_S), connect=CONNECT_TIMEOUT_S),
         )
         resp.raise_for_status()

@@ -46,6 +46,17 @@ ollama pull nomic-embed-text
 Without Ollama the app still runs: the router fails fast (2 s connect timeout + circuit breaker) and RAG uses
 keyword retrieval with the same permission filter.
 
+### How the policy RAG index is populated
+
+* At API start-up `PolicyRetriever` reads `data/policies/*.md`, strips hidden comments/tags, and splits each
+  file by `##` section. Each chunk id is `<doc_id>:<sha256 of the section>`.
+* Chunks are embedded with Ollama `nomic-embed-text` (via `llm_router.embed`) into ChromaDB at `data/chroma/`.
+  Only new or edited sections are embedded; chunks whose section changed or whose file was deleted are pruned.
+* The embedding model name is stored on the collection. Changing `OLLAMA_EMBED_MODEL` rebuilds the index.
+* If Ollama is not up yet, retrieval uses keyword search and a background thread retries every `RAG_RETRY_S`
+  seconds (default 30), switching to ChromaDB once embeddings work. To add a policy, drop a markdown file with
+  `doc_id` / `audience` (`public` or `internal`) / `title` front matter into `data/policies/` and restart the API.
+
 ## Production (Docker Compose)
 
 ```powershell
@@ -128,12 +139,3 @@ UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with securit
 | `@modelcontextprotocol/server-sqlite` (npm) | `app/mcp_server.py` | That npm package does not exist (404). Our server is also safer: read-only and OBO-scoped, no raw SQL. |
 | DuckDB (initial CLAUDE.md) | SQLite | Matches the spec stack and MCP setup. |
 | Real OIDC provider | `AUTH_MODE=demo` default, generic `oidc` mode | Works offline / without Docker; any OIDC issuer can be plugged in via `.env`. |
-
-## Team ownership (spec section 6)
-
-| Member | Owns |
-|---|---|
-| 1 Lead & CX Architect | `CLAUDE.md`, `.claude/`, `app/llm_router.py`, CX prompts in `app/agents/cx_resolution.py` |
-| 2 Order & Inventory Engineer | `app/agents/`, `app/db.py`, `app/rag.py`, `data/` |
-| 3 Guardrails & Policy Engineer | `app/guardrails/`, `policies/`, `app/tools.py` |
-| 4 Chat UI & DevOps Engineer | `ui/`, `tests/`, `Dockerfile`, `docker-compose.prod.yml`, `deploy/`, `scripts/` |
