@@ -1,8 +1,24 @@
-fastapi
-uvicorn
-anthropic
-httpx
-streamlit
-duckdb
-pytest
-python-dotenv
+# Pinned to the versions the test suite was run with (supply-chain hygiene).
+# API
+fastapi==0.141.1
+uvicorn==0.52.4
+pydantic==2.13.4
+python-dotenv==1.2.3
+PyJWT==2.13.0
+cryptography==50.0.0
+# LLM + agents
+anthropic==0.125.0
+httpx==0.28.1
+langgraph==1.2.11
+chromadb==1.5.9
+mcp==1.29.0
+# Policy-as-code (Cedar)
+cedarpy==4.12.2
+# Observability
+opentelemetry-api==1.44.0
+opentelemetry-sdk==1.44.0
+opentelemetry-exporter-otlp-proto-grpc==1.44.0
+# UI
+streamlit==1.68.0
+# Tests
+pytest==9.1.1
