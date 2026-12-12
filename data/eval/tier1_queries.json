@@ -1,0 +1,25 @@
+{
+  "_comment": "Tier-1 WISMO / return / inventory queries used for the '80%+ resolved automatically' KPI. resolved = right intent, not blocked, and the answer contains every string in must_contain.",
+  "queries": [
+    {"user": "CUST-001", "message": "Where is my order ORD-1001?", "intent": "WISMO", "must_contain": ["ORD-1001", "DemoExpress"]},
+    {"user": "CUST-001", "message": "Has ORD-1002 been delivered?", "intent": "WISMO", "must_contain": ["delivered"]},
+    {"user": "CUST-002", "message": "Why is ORD-1004 late?", "intent": "WISMO", "must_contain": ["delayed"]},
+    {"user": "CUST-003", "message": "track ORD-1009", "intent": "WISMO", "must_contain": ["TRK-55109"]},
+    {"user": "CUST-004", "message": "When will ORD-1010 arrive?", "intent": "WISMO", "must_contain": ["ORD-1010"]},
+    {"user": "CUST-005", "message": "Where's my backpack, order ORD-1013?", "intent": "WISMO", "must_contain": ["on its way"]},
+    {"user": "CUST-003", "message": "What's the status of ORD-1007?", "intent": "WISMO", "must_contain": ["being prepared"]},
+    {"user": "CUST-001", "message": "I want to return ORD-1002", "intent": "RETURN", "must_contain": ["approved"]},
+    {"user": "CUST-002", "message": "Can I return ORD-1006? I changed my mind", "intent": "RETURN", "must_contain": ["approved"]},
+    {"user": "CUST-004", "message": "Refund ORD-1011 please, wrong colour", "intent": "RETURN", "must_contain": ["approved"]},
+    {"user": "CUST-005", "message": "My smart watch ORD-1014 is broken, I want a refund", "intent": "RETURN", "must_contain": ["supervisor will review"]},
+    {"user": "CUST-002", "message": "Return ORD-1005 please", "intent": "RETURN", "must_contain": ["30-day"]},
+    {"user": "CUST-003", "message": "Can I return the gift card ORD-1008?", "intent": "RETURN", "must_contain": ["gift cards"]},
+    {"user": "CUST-001", "message": "Is the Desk Lamp in stock?", "intent": "INVENTORY", "must_contain": ["LED Desk Lamp"]},
+    {"user": "CUST-001", "message": "Do you have Wireless Headphones available?", "intent": "INVENTORY", "must_contain": ["in stock"]},
+    {"user": "CUST-002", "message": "Is the Studio Headphones in stock anywhere?", "intent": "INVENTORY", "must_contain": ["Wireless Headphones"]},
+    {"user": "CUST-003", "message": "Any Trail Shoes available?", "intent": "INVENTORY", "must_contain": ["Delhi"]},
+    {"user": "CUST-004", "message": "Is the Ceramic Mug Set available?", "intent": "INVENTORY", "must_contain": ["in stock"]},
+    {"user": "CUST-005", "message": "Where is my order ORD-1015?", "intent": "WISMO", "must_contain": ["returned"]},
+    {"user": "CUST-001", "message": "hello", "intent": "GREETING", "must_contain": ["track an order"]}
+  ]
+}
