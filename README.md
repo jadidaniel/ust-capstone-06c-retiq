@@ -44,6 +44,14 @@ Open these in a browser on the same machine (keep both the API and UI windows ru
 | http://127.0.0.1:8000/docs | API docs (Swagger UI) - try the REST endpoints directly |
 | http://127.0.0.1:8000/healthz | Health check - API status, RAG backend and LLM status |
 
+Start over with clean demo data (stops the API/UI, rebuilds the database from `data/seed_data.json`, clears
+refunds, supervisor decisions, bot memory, audit logs and the RAG index; `.env`, policies and seed are kept):
+
+```powershell
+.\scripts\start_all.ps1 -Reset     # reset, then start API + UI
+.\scripts\reset_data.ps1           # reset only (add -KeepLogs to keep the audit logs)
+```
+
 Optional local fallback + embeddings (if Ollama is available on the machine):
 
 ```powershell
