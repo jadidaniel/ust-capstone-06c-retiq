@@ -36,6 +36,14 @@ Customer (Streamlit) ──HTTPS──▶ FastAPI (JWT: user_id + role from toke
 .\scripts\start_all.ps1        # API http://127.0.0.1:8000/docs  +  UI http://127.0.0.1:8501
 ```
 
+Open these in a browser on the same machine (keep both the API and UI windows running):
+
+| URL | What it is |
+|---|---|
+| http://127.0.0.1:8501 | RetiQ chat UI (Streamlit) - sign in as a demo customer or supervisor |
+| http://127.0.0.1:8000/docs | API docs (Swagger UI) - try the REST endpoints directly |
+| http://127.0.0.1:8000/healthz | Health check - API status, RAG backend and LLM status |
+
 Optional local fallback + embeddings (if Ollama is available on the machine):
 
 ```powershell
