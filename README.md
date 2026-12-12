@@ -84,6 +84,9 @@ UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with securit
 | Sign in as | Message | Expected |
 |---|---|---|
 | CUST-001 | `Where is my order ORD-1001?` | Shipped, carrier, tracking, ETA |
+| CUST-001 | `Where is my order?` | lists your own orders as buttons; click one to continue |
+| CUST-001 | `What is the status for order #123` | number not recognised; offers your orders (`#1001` / `order 1001` also work) |
+| CUST-001 | `I want to return an item` → then `ORD-1002` | asks which order, then continues the return |
 | CUST-001 | `I want to return ORD-1002` | $24.50 **auto-approved** (≤ $50) |
 | CUST-001 | `Return ORD-1003, it is damaged` | $120.00 → **supervisor review** (HITL) |
 | CUST-001 | `Where is ORD-1004?` | "not found on your account" (belongs to CUST-002) |

@@ -120,8 +120,15 @@ def chat(body: ChatRequest, c: C, p: Annotated[Principal, Depends(require("chat"
     return ChatResponse(
         request_id=r.request_id, intent=r.intent, answer=r.answer, ai_generated=r.ai_generated,
         provider=r.provider, blocked=r.blocked, blocked_layer=r.blocked_layer, reason=r.reason,
-        refund=r.refund, citations=r.citations, rail_actions=r.rail_actions, latency_ms=r.latency_ms,
+        refund=r.refund, citations=r.citations, rail_actions=r.rail_actions, suggestions=r.suggestions,
+        latency_ms=r.latency_ms,
     )
+
+
+@app.delete("/api/v1/chat/history")
+def new_conversation(c: C, p: Annotated[Principal, Depends(require("chat"))]) -> dict:
+    """Start a new conversation: forget the short-term chat context for this user."""
+    return {"cleared_turns": c.orchestrator.conversation.clear(p.user_id)}
 
 
 @app.get("/api/v1/orders", response_model=list[OrderView])
@@ -148,7 +155,7 @@ def my_refunds(c: C, p: Annotated[Principal, Depends(require("refund:request"))]
 @app.delete("/api/v1/privacy/me")
 def forget_me(c: C, p: Annotated[Principal, Depends(require("privacy:erase"))]) -> dict:
     """GDPR / DPDP right-to-erasure for agent memory (audit keeps only hashed user ids)."""
-    removed = c.db.erase_user_memory(p.user_id)
+    removed = c.db.erase_user_memory(p.user_id) + c.orchestrator.conversation.clear(p.user_id)
     c.audit.record(request_id="privacy", user_id=p.user_id, layer="L3", decision="allow", event="memory_erased", rows=removed)
     return {"erased_memory_items": removed}
 

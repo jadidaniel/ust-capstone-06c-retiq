@@ -300,7 +300,12 @@ DEFAULT_ALLOWED_TOPICS = frozenset(
         "shoe", "backpack", "watch", "gift card", "sku-",
     }
 )
-_SMALLTALK = frozenset({"hi", "hello", "hey", "thanks", "thank you", "help", "ok", "okay", "bye"})
+# Small talk is allowed only when *every* word is from this short list ("ok thanks, bye", "what can you do?").
+_SMALLTALK_WORDS = frozenset(
+    "hi hello hey hiya good morning afternoon evening thanks thank you thx ty cheers ok okay cool great perfect "
+    "awesome bye goodbye see later help what can do there a lot so much very again for now thats all".split()
+)
+_ORDER_HASH = re.compile(r"#\s*\d{1,8}\b")  # "#1001" - an order number written without the ORD- prefix
 
 
 class TopicRail:
@@ -309,9 +314,10 @@ class TopicRail:
 
     def is_on_topic(self, text: str) -> bool:
         norm = normalize(text)
-        if self._allowed.search(norm):
+        if self._allowed.search(norm) or _ORDER_HASH.search(norm):
             return True
-        return re.sub(r"[^\w ]", "", norm).strip().lower() in _SMALLTALK
+        words = re.sub(r"[^\w ]", " ", norm.replace("'", "")).lower().split()
+        return bool(words) and len(words) <= 8 and all(w in _SMALLTALK_WORDS for w in words)
 
     def check(self, text: str) -> None:
         if not self.is_on_topic(text):
@@ -492,6 +498,7 @@ class Spotlighter:
 _MEMORY_SCHEMA: dict[str, re.Pattern[str]] = {
     "last_order_id": re.compile(r"^ORD-\d{4}$"),
     "last_intent": re.compile(r"^(?:WISMO|RETURN|INVENTORY)$"),
+    "awaiting_order_for": re.compile(r"^(?:WISMO|RETURN)$"),
 }
 
 

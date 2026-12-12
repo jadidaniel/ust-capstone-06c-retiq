@@ -19,8 +19,9 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from opentelemetry import trace
 
+from app.agents.conversation import ConversationBuffer
 from app.agents.cx_resolution import CXResolutionAgent, template
-from app.agents.intent_router import IntentRouterAgent
+from app.agents.intent_router import IntentRouterAgent, greeting_kind
 from app.agents.inventory import InventoryAgent
 from app.db import RetailDB
 from app.guardrails.audit import AuditLog
@@ -41,6 +42,7 @@ from app.tools import RetailTools
 tracer = trace.get_tracer("retiq.orchestrator")
 
 AGENT_SCOPES = ("orders:read", "orders:read_any", "inventory:read", "refund:request")
+RECENT_ORDERS = 5
 
 
 class ChatState(TypedDict, total=False):
@@ -52,6 +54,8 @@ class ChatState(TypedDict, total=False):
     intent: str
     intent_source: str
     order_id: str | None
+    order_ref: str | None
+    history: list[dict[str, str]]
     return_reason: str
     obo_token: str
     facts: dict[str, Any]
@@ -64,6 +68,7 @@ class ChatState(TypedDict, total=False):
     provider: str | None
     answer: str
     rail_actions: list[str]
+    suggestions: list[str]
 
 
 @dataclass
@@ -80,6 +85,7 @@ class ChatResult:
     rail_actions: list[str] = field(default_factory=list)
     latency_ms: int = 0
     ai_generated: bool = True
+    suggestions: list[str] = field(default_factory=list)  # quick replies, e.g. order ids to pick from
 
 
 class Orchestrator:
@@ -87,11 +93,13 @@ class Orchestrator:
         self, *, db: RetailDB, tools: RetailTools, obo: OBOTokenService, retriever: PolicyRetriever,
         input_rails: InputRails, output_guard: OutputGuard, audit: AuditLog,
         intent_agent: IntentRouterAgent | None = None, cx_agent: CXResolutionAgent | None = None,
+        conversation: ConversationBuffer | None = None,
     ) -> None:
         self.db, self.tools, self.obo, self.retriever = db, tools, obo, retriever
         self.input_rails, self.output, self.audit = input_rails, output_guard, audit
         self.intent_agent = intent_agent or IntentRouterAgent()
         self.cx_agent = cx_agent or CXResolutionAgent()
+        self.conversation = conversation or ConversationBuffer()
         self.inventory_agent = InventoryAgent(tools, db)
         self.spotlighter = Spotlighter(input_rails.injection)
         self.memory_guard = MemoryGuard()
@@ -106,13 +114,15 @@ class Orchestrator:
 
     def _classify(self, s: ChatState) -> ChatState:
         last = self.db.memory_get(s["user_id"], "last_order_id")
-        res = self.intent_agent.classify(s["redacted"], last_order_id=last)
+        awaiting = self.db.memory_get(s["user_id"], "awaiting_order_for")
+        history = self.conversation.history(s["user_id"])
+        res = self.intent_agent.classify(s["redacted"], last_order_id=last, awaiting_order_for=awaiting, history=history)
         scopes = [sc for sc in AGENT_SCOPES if role_has_scope(s["role"], sc)]
         token = self.obo.issue(s["user_id"], s["role"], agent_id=f"agent:{res.intent.lower()}", scopes=scopes)
         self.audit.record(request_id=s["request_id"], user_id=s["user_id"], layer="L4", decision="allow",
                           event="obo_issued", intent=res.intent, source=res.source, scopes=scopes)
-        return {"intent": res.intent, "intent_source": res.source, "order_id": res.order_id,
-                "return_reason": res.reason, "obo_token": token}
+        return {"intent": res.intent, "intent_source": res.source, "order_id": res.order_id, "order_ref": res.order_ref,
+                "history": history, "return_reason": res.reason, "obo_token": token}
 
     def _route(self, s: ChatState) -> str:
         return "gather" if s["intent"] in {"WISMO", "RETURN", "INVENTORY"} else "draft"
@@ -120,8 +130,18 @@ class Orchestrator:
     def _gather(self, s: ChatState) -> ChatState:
         token, intent, oid = s["obo_token"], s["intent"], s.get("order_id")
         facts: dict[str, Any] = {"intent": intent, "order_id": oid}
+        if s.get("order_ref"):
+            facts["order_ref"] = s["order_ref"]
         order = self.tools.lookup_order(token, oid) if oid else None
         facts["order"] = order.public_view() if order else None
+        if intent in {"WISMO", "RETURN"} and order is None and role_has_scope(s["role"], "orders:read"):
+            # no (valid) order number: offer the customer's own recent orders to pick from (OBO-scoped)
+            mine = sorted(self.tools.list_my_orders(token), key=lambda o: o.order_date, reverse=True)
+            if intent == "RETURN":
+                mine = [o for o in mine if o.status == "Delivered"] or mine
+            facts["recent_orders"] = [
+                {"order_id": o.order_id, "item_name": o.item_name, "status": o.status} for o in mine[:RECENT_ORDERS]
+            ]
         if order is not None:  # control 11: validated memory write
             self.memory_guard.validate("last_order_id", order.order_id)
             self.db.memory_put(s["user_id"], "last_order_id", order.order_id)
@@ -155,10 +175,12 @@ class Orchestrator:
 
     def _draft(self, s: ChatState) -> ChatState:
         facts = s.get("facts") or {"intent": s["intent"], "order_id": s.get("order_id")}
+        if s["intent"] == "GREETING":
+            facts["greeting"] = greeting_kind(s["redacted"])
         canary = self.output.new_canary()
         text, provider = self.cx_agent.draft(
             message=s["redacted"], facts=facts, policy_context=s.get("policy_context", ""),
-            spotlight_instructions=s.get("spotlight_instructions", ""), canary=canary,
+            spotlight_instructions=s.get("spotlight_instructions", ""), canary=canary, history=s.get("history"),
         )
         return {"facts": facts, "draft": text, "provider": provider, "canary": canary}
 
@@ -198,7 +220,15 @@ class Orchestrator:
         if s["intent"] in {"WISMO", "RETURN", "INVENTORY"}:
             self.memory_guard.validate("last_intent", s["intent"])
             self.db.memory_put(s["user_id"], "last_intent", s["intent"])
-        return {"answer": final, "rail_actions": actions}
+        # We asked "which order?": a bare order number in the next message continues this request.
+        suggestions = [o["order_id"] for o in facts.get("recent_orders") or []] if not facts.get("order") else []
+        if suggestions:
+            self.memory_guard.validate("awaiting_order_for", s["intent"])
+            self.db.memory_put(s["user_id"], "awaiting_order_for", s["intent"])
+        else:
+            self.db.memory_delete(s["user_id"], "awaiting_order_for")
+        self.conversation.add_exchange(s["user_id"], s["redacted"], text)  # both already passed the rails
+        return {"answer": final, "rail_actions": actions, "suggestions": suggestions}
 
     def _build(self):
         g = StateGraph(ChatState)
@@ -230,6 +260,7 @@ class Orchestrator:
                 result = ChatResult(
                     request_id=rid, answer=out["answer"], intent=out.get("intent"), provider=out.get("provider"),
                     refund=facts.get("refund"), citations=out.get("citations", []), rail_actions=out.get("rail_actions", []),
+                    suggestions=out.get("suggestions", []),
                 )
             except GuardrailViolation as v:
                 self.audit.record(request_id=rid, user_id=user_id, layer=v.layer, decision="block", reason=v.code)

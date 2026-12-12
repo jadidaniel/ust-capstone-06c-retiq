@@ -46,8 +46,11 @@ def test_follow_up_uses_memory(client, customer):
     assert "ORD-1001" in r["answer"]
 
 
-def test_missing_order_id_asks_for_it(client, customer):
-    assert "order number" in ask(client, customer, "where is my package")["answer"]
+def test_missing_order_id_offers_own_orders(client, customer):
+    body = ask(client, customer, "where is my package")
+    assert "Which order" in body["answer"] and "ORD-1001" in body["answer"]
+    assert "ORD-1001" in body["suggestions"]
+    assert "ORD-1004" not in body["answer"] + str(body["suggestions"])  # CUST-002's order is never offered
 
 
 def test_customer_cannot_see_other_customers_orders(client, customer):

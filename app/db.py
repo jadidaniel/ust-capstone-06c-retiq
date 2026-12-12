@@ -338,6 +338,10 @@ class RetailDB:
                 (user_id, key, value, _now()),
             )
 
+    def memory_delete(self, user_id: str, key: str) -> None:
+        with self._tx() as c:
+            c.execute("DELETE FROM conversation_memory WHERE user_id = ? AND key = ?", (user_id, key))
+
     def erase_user_memory(self, user_id: str) -> int:
         with self._tx() as c:
             return c.execute("DELETE FROM conversation_memory WHERE user_id = ?", (user_id,)).rowcount

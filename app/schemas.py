@@ -53,6 +53,7 @@ class ChatResponse(BaseModel):
     refund: RefundInfo | None = None
     citations: list[str] = []
     rail_actions: list[str] = []
+    suggestions: list[str] = Field(default=[], description="quick replies, e.g. the customer's order ids to pick from")
     latency_ms: int
 
 

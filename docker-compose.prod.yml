@@ -46,7 +46,7 @@ services:
     <<: *hardening
     build: .
     command: ["streamlit", "run", "ui/streamlit_app.py", "--server.port=8501", "--server.address=0.0.0.0",
-              "--server.headless=true", "--browser.gatherUsageStats=false"]
+              "--server.headless=true", "--browser.gatherUsageStats=false", "--client.toolbarMode=viewer"]
     environment:
       API_BASE_URL: http://api:8000
       HOME: /tmp

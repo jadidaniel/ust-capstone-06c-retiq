@@ -19,7 +19,9 @@ Follow the Strativity CX guidelines:
 1. Acknowledge the customer's situation with genuine empathy in one short sentence.
 2. Own the answer: state the facts clearly (status, dates, options) - no blame, no jargon.
 3. Give one clear next step.
-4. Keep it under 120 words, plain text, no links, no images, no markdown tables.
+4. Keep it under 120 words, plain text, no links, no images, no markdown tables. Lists may use "- " bullets.
+5. This is a chat: use the earlier turns to understand follow-ups, but don't repeat facts you already gave
+   unless asked, and don't greet the customer again mid-conversation.
 Hard rules:
 - Use ONLY the facts provided in FACTS and the policy excerpts. Never invent order ids, tracking numbers, amounts or dates.
 - The refund outcome in FACTS is final. Never promise, approve or imply a refund that FACTS does not mark as approved. If it is pending, say a supervisor will review it.
@@ -44,18 +46,41 @@ def _money(x: float) -> str:
     return f"${x:,.2f}"
 
 
+_GREETINGS = {
+    "hello": "Hi! I can help you track an order, check whether an item is in stock, or start a return. What can I do for you?",
+    "thanks": "You're welcome! Is there anything else I can help you with?",
+    "bye": "Thanks for chatting with RetiQ. Have a great day!",
+    "help": ("I can track your orders and deliveries, check whether an item is in stock (and suggest an alternative "
+             "if it isn't), and help you return an item. Just tell me what you need - for example 'Where is my order?'"),
+}
+
+
+def _order_list(facts: dict[str, Any]) -> str:
+    orders = facts.get("recent_orders") or []
+    return "\n".join(f"- {o['order_id']}: {o['item_name']} ({o['status']})" for o in orders)
+
+
+def _which_order(facts: dict[str, Any], lead: str) -> str:
+    verb = "return" if facts.get("intent") == "RETURN" else "check"
+    listing = _order_list(facts)
+    if not listing:
+        return f"{lead}I don't see any orders on your account yet."
+    return f"{lead}Which order would you like me to {verb}? Here are your recent orders:\n{listing}"
+
+
 def template(facts: dict[str, Any]) -> str:
     intent = facts.get("intent")
     order = facts.get("order")
     if intent == "GREETING":
-        return "Hi! I can help you track an order, check whether an item is in stock, or start a return. What can I do for you?"
+        return _GREETINGS.get(facts.get("greeting", "hello"), _GREETINGS["hello"])
     if intent == "OUT_OF_SCOPE":
         return "I'm sorry, I can only help with orders, deliveries, stock and returns. Is there an order I can look at for you?"
     if intent in {"WISMO", "RETURN"} and not facts.get("order_id"):
-        return "I'd be happy to help. Could you share your order number? It looks like ORD-1234."
+        if facts.get("order_ref"):
+            return _which_order(facts, f"I couldn't find an order numbered {facts['order_ref']} - our order numbers look like ORD-1001. ")
+        return _which_order(facts, "I'd be happy to help. ")
     if intent in {"WISMO", "RETURN"} and not order:
-        return (f"I'm sorry, I couldn't find order {facts['order_id']} on your account. "
-                "Please check the number - I can only show orders placed with your login.")
+        return _which_order(facts, f"I'm sorry, I couldn't find order {facts['order_id']} on your account. ")
 
     if intent == "WISMO":
         oid, item, status = order["order_id"], order["item_name"], order["status"]
@@ -118,6 +143,7 @@ class CXResolutionAgent:
 
     def draft(
         self, *, message: str, facts: dict[str, Any], policy_context: str, spotlight_instructions: str, canary: str,
+        history: list[dict[str, str]] | None = None,
     ) -> tuple[str, str | None]:
         """Return (draft_text, provider). Falls back to the template if no LLM answers."""
         if facts.get("intent") in {"GREETING", "OUT_OF_SCOPE"}:
@@ -134,7 +160,9 @@ class CXResolutionAgent:
             + (f"Policy excerpts:\n{policy_context}" if policy_context else "")
         )
         try:
-            resp = self._llm([{"role": "user", "content": user}], system=system, max_tokens=400, purpose="resolution")
+            # earlier turns already passed the input and output rails; they give the model the chat context
+            messages = [*(history or []), {"role": "user", "content": user}]
+            resp = self._llm(messages, system=system, max_tokens=400, purpose="resolution")
             return resp.text.strip(), resp.provider
         except Exception:  # noqa: BLE001 - both providers down: deterministic answer
             return template(facts), None
