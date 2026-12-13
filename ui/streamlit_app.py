@@ -450,10 +450,11 @@ def ops_view() -> None:
             st.rerun()
         st.error("Couldn't update the outage simulation.")
     st.subheader("Recent audit events")
-    st.caption("Hash-chained; contains metadata only - no prompts, answers or raw user ids.")
+    st.caption("Hash-chained; contains metadata only - no prompts, answers or raw user ids. "
+               "Shows the latest 100 events and is reloaded from the audit file after a restart.")
     events = api_data("/api/v1/audit/recent")
     blocks = [e for e in events if e["decision"] == "block"]
-    st.metric("Blocked in recent window", len(blocks))
+    st.metric("Blocked (in the latest 100 events)", len(blocks))
     st.dataframe(
         [{"layer": e["layer"], "decision": e["decision"], "request": e["request_id"][:8],
           "details": str(e["details"])[ :120]} for e in events],

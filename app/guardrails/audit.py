@@ -47,6 +47,51 @@ class AuditLog:
         self._chain: list[dict[str, Any]] = []
         self._prev = "0" * 64
         self._lock = threading.Lock()
+        self.resumed = False  # True when the chain continued from audit.jsonl left by an earlier run
+        self.integrity_ok = True  # False if the file on disk did not verify (a fresh chain was started)
+        self._load()
+
+    # -- restart persistence ------------------------------------------------ #
+    @staticmethod
+    def _chain_ok(chain: list[dict[str, Any]], start: str = "0" * 64) -> bool:
+        prev = start
+        for e in chain:
+            body = {k: v for k, v in e.items() if k != "hash"}
+            if e.get("prev") != prev or e.get("hash") != hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest():
+                return False
+            prev = e["hash"]
+        return True
+
+    def _load(self) -> None:
+        """Reload recent events and continue the hash chain from ``audit.jsonl`` after a restart.
+
+        Only the latest chain segment (from its last genesis record) is continued; older segments left by
+        earlier versions that restarted the chain are shown but not extended. If the segment does not verify
+        (edited or truncated file) a new chain is started and ``integrity_ok`` is set to False.
+        """
+        path = self._dir / "audit.jsonl" if self._dir else None
+        if not path or not path.exists():
+            return
+        records: list[dict[str, Any]] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(rec, dict) and "hash" in rec and "prev" in rec:
+                records.append(rec)
+        if not records:
+            return
+        self.entries.extend(records)  # deque(maxlen=keep) keeps only the newest entries
+        starts = [i for i, r in enumerate(records) if r["prev"] == "0" * 64]
+        if not starts:
+            self.integrity_ok = False
+            return
+        segment = records[starts[-1]:]
+        if self._chain_ok(segment):
+            self._chain, self._prev, self.resumed = segment, segment[-1]["hash"], True
+        else:
+            self.integrity_ok = False
 
     @staticmethod
     def _safe(value: Any) -> Any:
@@ -97,10 +142,4 @@ class AuditLog:
         return list(self.entries)[-n:][::-1]
 
     def verify_chain(self) -> bool:
-        prev = "0" * 64
-        for e in self._chain:
-            body = {k: v for k, v in e.items() if k != "hash"}
-            if e["prev"] != prev or e["hash"] != hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest():
-                return False
-            prev = e["hash"]
-        return True
+        return self._chain_ok(self._chain)
