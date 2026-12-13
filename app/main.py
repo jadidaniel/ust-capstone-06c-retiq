@@ -9,20 +9,24 @@ and role come only from the verified token. No PII is ever placed in a URL or qu
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import ValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app import llm_router
-from app.auth import AuthError, Principal, issue_demo_token, verify_token
+from app.auth import AuthError, Principal, issue_login_token, verify_token
 from app.container import Container, build
 from app.guardrails.middleware import role_has_scope
+from app.oidc_local import get_local_issuer
 from app.schemas import (
     AuditEntry, ChatRequest, ChatResponse, DemoLoginRequest, DemoUser, Health, HitlDecision,
-    OrderView, OutageToggle, RefundRequestView, TokenResponse,
+    InventoryView, OrderView, OutageToggle, RefundRequestView, TokenResponse,
 )
 from app.telemetry import setup_tracing
 
@@ -91,23 +95,38 @@ def smoke_test(c: C, p: Annotated[Principal, Depends(principal)]) -> dict:
             "policy_engine": c.policy.healthy, "llm": llm_router.status()}
 
 
-# ---------------------------------------------------------------- auth (demo mode)
+# ---------------------------------------------------------------- local OIDC issuer (AUTH_MODE=oidc_local)
+@app.get("/.well-known/openid-configuration")
+def oidc_discovery(c: C) -> dict:
+    if not c.settings.local_oidc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "local OIDC issuer disabled")
+    return get_local_issuer(c.settings).discovery()
+
+
+@app.get("/.well-known/jwks.json")
+def oidc_jwks(c: C) -> dict:
+    if not c.settings.local_oidc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "local OIDC issuer disabled")
+    return get_local_issuer(c.settings).jwks()
+
+
+# ---------------------------------------------------------------- auth (demo / local OIDC sign-in)
 @app.get("/api/v1/auth/demo-users", response_model=list[DemoUser])
 def demo_users(c: C) -> list[DemoUser]:
-    if not c.settings.demo_auth:
+    if not c.settings.login_enabled:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "demo login disabled")
     return [DemoUser(**u) for u in c.db.list_users()]
 
 
 @app.post("/api/v1/auth/demo-login", response_model=TokenResponse)
 def demo_login(body: DemoLoginRequest, c: C) -> TokenResponse:
-    if not c.settings.demo_auth:
+    if not c.settings.login_enabled:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "demo login disabled")
     user = c.db.get_user(body.user_id)
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unknown user")
     try:
-        token = issue_demo_token(c.settings, user["user_id"], user["role"])
+        token = issue_login_token(c.settings, user["user_id"], user["role"])
     except AuthError:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "auth not configured") from None
     return TokenResponse(access_token=token, user_id=user["user_id"], role=user["role"], display_name=user["display_name"])
@@ -116,13 +135,62 @@ def demo_login(body: DemoLoginRequest, c: C) -> TokenResponse:
 # ---------------------------------------------------------------- customer
 @app.post("/api/v1/chat", response_model=ChatResponse)
 def chat(body: ChatRequest, c: C, p: Annotated[Principal, Depends(require("chat"))]) -> ChatResponse:
-    r = c.orchestrator.handle(user_id=p.user_id, role=p.role, message=body.message)
+    return _chat_response(c.orchestrator.handle(user_id=p.user_id, role=p.role, message=body.message))
+
+
+def _chat_response(r) -> ChatResponse:
     return ChatResponse(
         request_id=r.request_id, intent=r.intent, answer=r.answer, ai_generated=r.ai_generated,
         provider=r.provider, blocked=r.blocked, blocked_layer=r.blocked_layer, reason=r.reason,
         refund=r.refund, citations=r.citations, rail_actions=r.rail_actions, suggestions=r.suggestions,
         latency_ms=r.latency_ms,
     )
+
+
+@app.websocket("/ws/chat")
+async def chat_ws(ws: WebSocket) -> None:
+    """Chat over a WebSocket. Same pipeline, guardrails and identity rules as ``POST /api/v1/chat``.
+
+    The token is *not* accepted in the URL (no secrets in query strings); the first frame must be
+    ``{"type": "auth", "token": "<bearer token>"}``. Then:
+      client -> ``{"type": "message", "text": "..."}`` | ``{"type": "clear"}``
+      server -> ``{"type": "ready", ...}`` | ``{"type": "answer", ...ChatResponse}`` |
+                ``{"type": "cleared", "cleared_turns": n}`` | ``{"type": "error", "detail": "..."}``
+    Identity comes only from the verified token; frames can never carry a user id or role.
+    """
+    await ws.accept()
+    c: Container = ws.app.state.container
+    try:
+        first = await asyncio.wait_for(ws.receive_json(), timeout=10)
+        if not isinstance(first, dict) or first.get("type") != "auth" or not isinstance(first.get("token"), str):
+            raise AuthError("auth frame required")
+        p = verify_token(c.settings, first["token"],
+                         role_lookup=lambda uid: (c.db.get_user(uid) or {}).get("role"))
+        if not role_has_scope(p.role, "chat"):
+            raise AuthError("not allowed")
+    except (AuthError, asyncio.TimeoutError, ValueError, WebSocketDisconnect):
+        await ws.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    await ws.send_json({"type": "ready", "user_id": p.user_id, "role": p.role})
+    try:
+        while True:
+            frame = await ws.receive_json()
+            kind = frame.get("type") if isinstance(frame, dict) else None
+            if kind == "clear":
+                await ws.send_json({"type": "cleared", "cleared_turns": c.orchestrator.conversation.clear(p.user_id)})
+            elif kind == "message":
+                try:
+                    req = ChatRequest(message=frame.get("text"))
+                except ValidationError:
+                    await ws.send_json({"type": "error", "detail": "message must be 1-2000 characters"})
+                    continue
+                result = await run_in_threadpool(
+                    c.orchestrator.handle, user_id=p.user_id, role=p.role, message=req.message)
+                await ws.send_json({"type": "answer", **_chat_response(result).model_dump(mode="json")})
+            else:
+                await ws.send_json({"type": "error", "detail": "unknown frame type"})
+    except (WebSocketDisconnect, ValueError):
+        return
 
 
 @app.delete("/api/v1/chat/history")
@@ -199,3 +267,20 @@ def audit_recent(c: C, p: Annotated[Principal, Depends(require("audit:read"))]) 
 def toggle_outage(body: OutageToggle, p: Annotated[Principal, Depends(require("ops:simulate_outage"))]) -> dict:
     llm_router.simulate_outage(body.enabled)
     return llm_router.status()
+
+
+@app.get("/api/v1/inventory/search", response_model=InventoryView)
+def search_inventory(q: str, c: C, p: Annotated[Principal, Depends(require("inventory:read"))]) -> InventoryView:
+    """Find a product by exact SKU or name and return stock/substitutes."""
+    token = c.orchestrator.obo.issue(p.user_id, p.role, agent_id="agent:inventory", scopes=["inventory:read"])
+    product = c.db.find_product(q.strip())
+    sku = product["sku"] if product else q.strip().upper()
+    data = c.orchestrator.tools.check_inventory(token, sku)
+    return InventoryView(**data)
+
+
+@app.get("/api/v1/inventory/{sku}", response_model=InventoryView)
+def get_inventory(sku: str, c: C, p: Annotated[Principal, Depends(require("inventory:read"))]) -> InventoryView:
+    token = c.orchestrator.obo.issue(p.user_id, p.role, agent_id="agent:inventory", scopes=["inventory:read"])
+    data = c.orchestrator.tools.check_inventory(token, sku.strip().upper())
+    return InventoryView(**data)

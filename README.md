@@ -59,6 +59,9 @@ ollama pull llama3.1:8b
 ollama pull nomic-embed-text
 ```
 
+The fallback model is `llama3.1:8b` (`OLLAMA_MODEL`). On a CPU-only machine a fallback reply can take over a minute
+(Claude answers in a few seconds), so the < 2 s KPI applies to the Claude path.
+
 Without Ollama the app still runs: the router fails fast (2 s connect timeout + circuit breaker) and RAG uses
 keyword retrieval with the same permission filter.
 
@@ -73,6 +76,28 @@ keyword retrieval with the same permission filter.
   seconds (default 30), switching to ChromaDB once embeddings work. To add a policy, drop a markdown file with
   `doc_id` / `audience` (`public` or `internal`) / `title` front matter into `data/policies/` and restart the API.
 
+## Authentication and chat transport
+
+`AUTH_MODE` in `.env` selects how users sign in. The API only ever trusts `user_id` / `role` from a *verified* token.
+
+| `AUTH_MODE` | What it is |
+|---|---|
+| `demo` (default) | Short-lived HS256 token for a synthetic user (`SESSION_SIGNING_KEY`). |
+| `oidc_local` | Built-in, file-based OpenID Connect issuer (`app/oidc_local.py`). RS256 tokens signed with an RSA key kept in `OIDC_LOCAL_KEY_PATH` (default `data/oidc/private_key.pem`, created on first start, git-ignored). Publishes `/.well-known/openid-configuration` and `/.well-known/jwks.json`. Users come from the seeded `users` table; no passwords. Set `OIDC_ISSUER` when the API is not on `http://localhost:8000`. |
+| `oidc` | Verify tokens from an external provider (Entra ID, Auth0, Keycloak ...) via `OIDC_ISSUER` / `OIDC_AUDIENCE`. |
+
+The login page has a **Customer / Supervisor** selector (it stands in for the Slack supervisor connector).
+`oidc_local` is an OIDC-compatible token issuer for local use; it has no `/authorize` / `/token` code flow.
+
+**Chat transport.** The UI chats over a WebSocket and falls back to REST if the socket is unavailable.
+
+* `ws://<api>/ws/chat` (`wss://<host>/ws/chat` behind nginx). The token is **not** accepted in the URL: the first frame
+  must be `{"type": "auth", "token": "<bearer token>"}`; the server answers `{"type": "ready", ...}` or closes with code 1008.
+* Client frames: `{"type": "message", "text": "..."}` (1-2000 chars) and `{"type": "clear"}`.
+* Server frames: `{"type": "answer", ...}` (same fields as `POST /api/v1/chat`), `{"type": "cleared", "cleared_turns": n}`,
+  `{"type": "error", "detail": "..."}`. Frames can never carry a user id or role.
+* `POST /api/v1/chat` still works and runs the same pipeline and guardrails.
+
 ## Production (Docker Compose)
 
 ```powershell
@@ -83,6 +108,9 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod --profile setup r
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 curl -k https://localhost/healthz
 ```
+
+Set `AUTH_MODE` (and, for `oidc_local`, `OIDC_ISSUER=https://<host>`) in `.env.prod`. nginx proxies `/ws/` (WebSocket upgrade),
+`/.well-known/`, `/api/` and `/healthz` to the API and everything else to the UI; the OIDC key is stored on the `api-data` volume.
 
 Hardening: non-root image, read-only root FS, `cap_drop: ALL`, `no-new-privileges`, internal-only network for
 UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with security headers.
@@ -109,7 +137,7 @@ UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with securit
 
 | # | Control | Where |
 |---|---|---|
-| 1 | OIDC auth & scoped keys | `app/auth.py` (`AUTH_MODE=demo|oidc`), role scopes in `middleware.ROLE_SCOPES` |
+| 1 | OIDC auth & scoped keys | `app/auth.py` + `app/oidc_local.py` (`AUTH_MODE=demo|oidc_local|oidc`), role scopes in `middleware.ROLE_SCOPES` |
 | 2 | Rate limit, budget, circuit breaker | `GatewayBudget`; `llm_router.CircuitBreaker` (Claude + Ollama) |
 | 3 | ZDR / private endpoints | `LLM_FORCE_LOCAL`, local Ollama, UST proxy endpoint |
 | 4 | PII & secret redaction | `PIIRedactor` (Luhn-checked cards, IDs, secrets, pseudonymisation vault) |
@@ -157,4 +185,6 @@ UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with securit
 | OPA / Rego | **Cedar** (`cedarpy`, in-process) | No OPA binary/Docker allowed on the dev machine and the in-process Rego engine wasn't installable; control 13 allows "Cedar / OPA". Rules still live in a separate policy file. |
 | `@modelcontextprotocol/server-sqlite` (npm) | `app/mcp_server.py` | That npm package does not exist (404). Our server is also safer: read-only and OBO-scoped, no raw SQL. |
 | DuckDB (initial CLAUDE.md) | SQLite | Matches the spec stack and MCP setup. |
-| Real OIDC provider | `AUTH_MODE=demo` default, generic `oidc` mode | Works offline / without Docker; any OIDC issuer can be plugged in via `.env`. |
+| Real OIDC provider | `AUTH_MODE=demo` default, file-based `oidc_local` issuer, generic `oidc` mode | Works offline / without Docker; any OIDC issuer can be plugged in via `.env`. |
+| Slack supervisor connector | Customer / Supervisor selector on the login page; review queue in the UI | No Slack workspace available; the HITL queue is the same. |
+| REST chat only | REST **and** `/ws/chat` WebSocket | The UI uses the WebSocket and falls back to REST. |

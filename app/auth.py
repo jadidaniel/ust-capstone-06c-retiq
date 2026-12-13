@@ -2,6 +2,8 @@
 
 * ``demo`` (default): ``POST /api/v1/auth/demo-login`` issues a short-lived HS256 JWT
   signed with ``SESSION_SIGNING_KEY`` for a synthetic user from the ``users`` table.
+* ``oidc_local``: a file-based local OpenID Connect issuer (``app/oidc_local.py``) signs RS256
+  tokens with a key kept in a PEM file and publishes discovery + JWKS documents.
 * ``oidc``: bearer tokens from any OIDC issuer (Auth0, Entra ID, Cognito, Keycloak, Dex)
   are verified against the issuer's JWKS (``OIDC_ISSUER``, ``OIDC_AUDIENCE``); the role
   comes from ``OIDC_ROLE_CLAIM`` or, if absent, from our ``users`` table.
@@ -20,6 +22,7 @@ from functools import lru_cache
 import jwt
 
 from app.config import Settings
+from app.oidc_local import get_local_issuer
 
 DEMO_ISSUER = "retiq-demo"
 DEMO_AUDIENCE = "retiq-api"
@@ -61,6 +64,15 @@ def _jwks_client(issuer: str) -> jwt.PyJWKClient:
     return jwt.PyJWKClient(issuer.rstrip("/") + "/.well-known/jwks.json", cache_keys=True)
 
 
+def issue_login_token(settings: Settings, user_id: str, role: str) -> str:
+    """Token for a synthetic user: demo HS256 JWT, or RS256 from the local OIDC issuer."""
+    if settings.local_oidc:
+        if role not in _ROLES:
+            raise AuthError("unknown role")
+        return get_local_issuer(settings).issue(user_id, role)
+    return issue_demo_token(settings, user_id, role)
+
+
 def verify_token(settings: Settings, token: str, role_lookup=None) -> Principal:
     """Verify a bearer token and return the principal. Raises ``AuthError``."""
     if not token:
@@ -72,6 +84,8 @@ def verify_token(settings: Settings, token: str, role_lookup=None) -> Principal:
                 audience=DEMO_AUDIENCE, issuer=DEMO_ISSUER,
                 options={"require": ["exp", "iat", "sub"]},
             )
+        elif settings.local_oidc:
+            claims = get_local_issuer(settings).verify(token)
         elif settings.auth_mode == "oidc":
             if not settings.oidc_issuer or not settings.oidc_audience:
                 raise AuthError("OIDC_ISSUER / OIDC_AUDIENCE not configured")
