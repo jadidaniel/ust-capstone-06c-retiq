@@ -3,6 +3,10 @@
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile setup run --rm ollama-pull   # once: download models
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 #
+# Auth: set AUTH_MODE in .env.prod to oidc_local (built-in file-based OpenID Connect issuer; also set
+# OIDC_ISSUER=https://<your-host> and OIDC_AUDIENCE=retiq-api) or oidc (an external provider).
+# The chat WebSocket is served at /ws/chat (nginx upgrades it); the UI talks to it over the internal network.
+#
 # Secrets come from .env.prod (never committed). TLS cert/key go in deploy/certs/ (not committed).
 # Egress control: only `api` can reach the internet (for the Claude proxy); Ollama, UI and
 # nginx-backend traffic stay on the internal network.
@@ -25,6 +29,8 @@ services:
       POLICY_DOCS_DIR: /app/seed/policies
       CEDAR_POLICY_DIR: /app/policies
       CHROMA_DIR: /app/var/chroma
+      # Local OIDC issuer key (AUTH_MODE=oidc_local): the root FS is read-only, so keep it on the data volume.
+      OIDC_LOCAL_KEY_PATH: /app/var/oidc/private_key.pem
       LOG_DIR: /app/logs
       OLLAMA_URL: http://ollama:11434/api/chat
       EGRESS_ALLOWLIST: llmproxy.ustrnd.com,ollama

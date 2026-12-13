@@ -10,11 +10,16 @@ from __future__ import annotations
 
 import os
 
+import json
+
 import httpx
 import streamlit as st
+from websockets.exceptions import WebSocketException
+from websockets.sync.client import connect as ws_connect
 
 API = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
 TIMEOUT = 60.0
+WS_URL = os.getenv("WS_URL") or API.replace("https://", "wss://", 1).replace("http://", "ws://", 1) + "/ws/chat"
 
 st.set_page_config(page_title="RetiQ - Retail CX Assistant", page_icon="🛍️", layout="wide")
 
@@ -36,6 +41,35 @@ def api(method: str, path: str, **kw):
     return r
 
 
+def ws_chat(prompt: str) -> dict | None:
+    """Send one message over the chat WebSocket; reuse the open connection, reconnect once if it dropped.
+
+    The token travels in the first frame (never in the URL). Returns the answer body, or ``None`` so the
+    caller can fall back to the REST endpoint.
+    """
+    for _ in range(2):
+        try:
+            conn = st.session_state.get("ws")
+            if conn is None:
+                conn = ws_connect(WS_URL, open_timeout=5, close_timeout=2)
+                conn.send(json.dumps({"type": "auth", "token": st.session_state.token}))
+                if json.loads(conn.recv(timeout=10)).get("type") != "ready":
+                    conn.close()
+                    return None
+                st.session_state.ws = conn
+            conn.send(json.dumps({"type": "message", "text": prompt}))
+            body = json.loads(conn.recv(timeout=TIMEOUT))
+            return body if body.get("type") == "answer" else None
+        except (OSError, TimeoutError, WebSocketException, ValueError):
+            conn = st.session_state.pop("ws", None)
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:  # noqa: BLE001
+                    pass
+    return None
+
+
 def badge(text: str, color: str) -> str:
     return f"<span style='background:{color};color:white;padding:2px 8px;border-radius:10px;font-size:0.75em'>{text}</span>"
 
@@ -43,14 +77,20 @@ def badge(text: str, color: str) -> str:
 # ---------------------------------------------------------------- login
 def login_view() -> None:
     st.title("🛍️ RetiQ - Retail CX Assistant")
-    st.caption("Demo sign-in (AUTH_MODE=demo). All users are synthetic.")
+    st.caption("Local sign-in (AUTH_MODE=demo or oidc_local). All users are synthetic.")
     r = api("GET", "/api/v1/auth/demo-users")
     if r.status_code != 200:
         st.info("Demo login is disabled on this server (AUTH_MODE=oidc). Sign in through your identity provider.")
         return
     users = r.json()
-    labels = {f"{u['display_name']} - {u['user_id']} ({u['role']})": u["user_id"] for u in users}
-    choice = st.selectbox("Sign in as", list(labels))
+    # Stands in for the Slack supervisor connector: pick the role first, then the person.
+    role = st.radio("Sign in as", ["customer", "supervisor"], horizontal=True,
+                    format_func=str.capitalize, key="login_role")
+    labels = {f"{u['display_name']} - {u['user_id']}": u["user_id"] for u in users if u["role"] == role}
+    if not labels:
+        st.warning(f"No {role} accounts are available.")
+        return
+    choice = st.selectbox(f"Select {role} account", list(labels), key=f"login_user_{role}")
     if st.button("Sign in", type="primary"):
         res = api("POST", "/api/v1/auth/demo-login", json={"user_id": labels[choice]})
         if res.status_code == 200:
@@ -112,11 +152,13 @@ def send(prompt: str) -> None:
     with st.chat_message("user"):
         st.text(prompt)
     with st.chat_message("assistant"), st.spinner("Thinking…"):
-        res = api("POST", "/api/v1/chat", json={"message": prompt})
-        if res.status_code != 200:
-            st.error(f"Request failed ({res.status_code}).")
-            return
-        body = res.json()
+        body = ws_chat(prompt)
+        if body is None:  # WebSocket unavailable: fall back to the REST endpoint
+            res = api("POST", "/api/v1/chat", json={"message": prompt})
+            if res.status_code != 200:
+                st.error(f"Request failed ({res.status_code}).")
+                return
+            body = res.json()
         html_text, label = render_answer(body["answer"])
         turn = {
             "role": "assistant", "content": html_text, "label": label, "meta": meta_badges(body),
@@ -235,6 +277,9 @@ with st.sidebar:
         st.session_state.history = []
         st.rerun()
     if st.button("Sign out"):
+        conn = st.session_state.get("ws")
+        if conn is not None:
+            conn.close()
         st.session_state.clear()
         st.rerun()
     st.caption(f"API: {API}")

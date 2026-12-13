@@ -35,12 +35,13 @@ class Settings:
     cedar_dir: Path
     chroma_dir: Path
     log_dir: Path
-    auth_mode: str  # "demo" | "oidc"
+    auth_mode: str  # "demo" | "oidc_local" | "oidc"
     session_signing_key: str | None
     obo_signing_key: str | None
     oidc_issuer: str | None
     oidc_audience: str | None
     oidc_role_claim: str
+    oidc_key_path: Path
     session_ttl_s: int
     rag_mode: str  # "chroma" | "keyword"
     guardrails_mode: str
@@ -48,6 +49,15 @@ class Settings:
     @property
     def demo_auth(self) -> bool:
         return self.auth_mode == "demo"
+
+    @property
+    def local_oidc(self) -> bool:
+        return self.auth_mode == "oidc_local"
+
+    @property
+    def login_enabled(self) -> bool:
+        """Synthetic-user sign-in (demo JWT or the local OIDC issuer) - never a real IdP."""
+        return self.demo_auth or self.local_oidc
 
 
 def get_settings() -> Settings:
@@ -65,6 +75,7 @@ def get_settings() -> Settings:
         oidc_issuer=os.getenv("OIDC_ISSUER"),
         oidc_audience=os.getenv("OIDC_AUDIENCE"),
         oidc_role_claim=os.getenv("OIDC_ROLE_CLAIM", "role"),
+        oidc_key_path=Path(os.getenv("OIDC_LOCAL_KEY_PATH", ROOT / "data" / "oidc" / "private_key.pem")),
         session_ttl_s=_int("SESSION_TTL_S", 3600),
         rag_mode=os.getenv("RAG_MODE", "chroma").strip().lower(),
         guardrails_mode=os.getenv("GUARDRAILS_MODE", "FULL"),

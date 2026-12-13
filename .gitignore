@@ -7,5 +7,7 @@ __pycache__/
 *.duckdb
 data/*.db
 data/chroma/
+data/oidc/
+*.pem
 logs/
 deploy/certs/

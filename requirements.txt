@@ -2,6 +2,7 @@
 # API
 fastapi==0.141.1
 uvicorn==0.52.4
+websockets==17.4   # WebSocket server (uvicorn) and the UI's sync client
 pydantic==2.13.4
 python-dotenv==1.2.3
 PyJWT==2.13.0
