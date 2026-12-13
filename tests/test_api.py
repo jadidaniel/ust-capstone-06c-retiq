@@ -134,3 +134,15 @@ def test_compromised_model_cannot_promise_refund(client, customer, fake_llm):
 def test_smoke_test_endpoint(client, customer):
     body = client.post("/api/v1/smoke-test", headers=customer).json()
     assert body["ok"] and body["benign_allowed"] and body["attack_blocked"]
+
+
+def test_inventory_api_search_and_role_scope(client, customer):
+    r = client.get("/api/v1/inventory/search", params={"q": "Desk Lamp"}, headers=customer)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["found"] and data["name"] == "Desk Lamp"
+    assert data["total_in_stock"] >= 0
+    assert any(item["sku"] == "SKU-LMP-02" for item in data["substitutes"])
+
+    exact = client.get("/api/v1/inventory/SKU-LMP-01", headers=customer)
+    assert exact.status_code == 200 and exact.json()["found"]
