@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import re
 
 import httpx
 import streamlit as st
@@ -50,6 +51,7 @@ button[kind="primary"]:hover { background: #0b5144; border-color: #0b5144; color
 [data-testid="stChatInput"] textarea { border-radius: 8px; }
 [data-testid="stMetric"] { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
 div[data-testid="stExpander"] { border: 1px solid var(--line); border-radius: 8px; background: white; }
+:focus-visible { outline: 3px solid #e4a36f !important; outline-offset: 2px; }
 .retiq-brand { font-family: 'Manrope', sans-serif; font-size: 1.7rem; font-weight: 800; letter-spacing: 0; color: #fff; }
 .retiq-brand span { color: #a9dec1; }
 .retiq-eyebrow { color: #0c6b5b; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0; }
@@ -71,11 +73,24 @@ div[data-testid="stExpander"] { border: 1px solid var(--line); border-radius: 8p
 .retiq-signin .retiq-wordmark { font: 800 2.1rem 'Manrope', sans-serif; color: #153c30; }
 .retiq-signin .retiq-wordmark span { color: #e8794f; }
 .retiq-signin p { color: #6a7c74; margin: .5rem 0 0; }
+.retiq-profile { background: #20483d; border: 1px solid #3a6256; border-radius: 8px; padding: .85rem; margin-bottom: .5rem; }
+.retiq-profile strong { display: block; font-size: .95rem; }
+.retiq-profile span { display: block; color: #bed0c7; font-size: .78rem; margin-top: .2rem; }
+.retiq-status { display: inline-flex; align-items: center; gap: .4rem; }
+.retiq-status::before { content: ''; width: .48rem; height: .48rem; border-radius: 50%; background: #2c9a76; box-shadow: 0 0 0 3px #dcefe7; }
+.retiq-status.fallback::before { background: #c27a32; box-shadow: 0 0 0 3px #f4e7d8; }
+.retiq-status.offline::before { background: #a84b42; box-shadow: 0 0 0 3px #f1dfdc; }
+[data-testid="stDataFrame"] { font-size: .86rem; }
 @media (max-width: 640px) {
-    [data-testid="stMainBlockContainer"] { padding-top: 1.5rem; }
-    .retiq-welcome { padding: 1.5rem 0 1rem; }
-    .retiq-welcome h1 { font-size: 2rem; }
+    [data-testid="stMainBlockContainer"] { padding: 1rem .75rem 4rem; }
+    [data-testid="stSidebar"] { min-width: 17rem; }
+    .retiq-welcome { padding: 1.25rem 0 .75rem; }
+    .retiq-welcome h1 { font-size: 1.75rem; }
+    .retiq-welcome p { font-size: .95rem; }
     .retiq-section { align-items: flex-start; flex-direction: column; }
+    .retiq-topline { align-items: flex-start; flex-direction: column; }
+    [data-testid="stChatMessage"] { padding: .85rem; }
+    [data-testid="stMetric"] { padding: .75rem; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -107,11 +122,7 @@ def api_data(path: str):
 
 
 def ws_chat(prompt: str) -> dict | None:
-    """Send one message over the chat WebSocket; reuse the open connection, reconnect once if it dropped.
-
-    The token travels in the first frame (never in the URL). Returns the answer body, or ``None`` so the
-    caller can fall back to the REST endpoint.
-    """
+    """Send a message over WebSocket, reconnect once, and report the active transport."""
     for _ in range(2):
         try:
             conn = st.session_state.get("ws")
@@ -120,11 +131,16 @@ def ws_chat(prompt: str) -> dict | None:
                 conn.send(json.dumps({"type": "auth", "token": st.session_state.token}))
                 if json.loads(conn.recv(timeout=10)).get("type") != "ready":
                     conn.close()
+                    st.session_state.chat_transport = "REST fallback"
                     return None
                 st.session_state.ws = conn
             conn.send(json.dumps({"type": "message", "text": prompt}))
             body = json.loads(conn.recv(timeout=TIMEOUT))
-            return body if body.get("type") == "answer" else None
+            if body.get("type") == "answer":
+                st.session_state.chat_transport = "WebSocket"
+                return body
+            st.session_state.chat_transport = "REST fallback"
+            return None
         except (OSError, TimeoutError, WebSocketException, ValueError):
             conn = st.session_state.pop("ws", None)
             if conn is not None:
@@ -132,6 +148,7 @@ def ws_chat(prompt: str) -> dict | None:
                     conn.close()
                 except Exception:  # noqa: BLE001
                     pass
+    st.session_state.chat_transport = "REST fallback"
     return None
 
 
@@ -206,6 +223,10 @@ def show_assistant(turn: dict) -> None:
     if small or turn.get("meta"):
         st.markdown(f"<div style='font-size:0.75em;color:#888;margin-top:4px'>{turn.get('meta', '')}"
                     f"{'<br>' if turn.get('meta') and small else ''}{small}</div>", unsafe_allow_html=True)
+    if turn.get("content"):
+        plain = html.unescape(re.sub(r"<[^>]+>|<br>", "\n", turn["content"])).strip()
+        with st.popover("Copy answer", icon=":material/content_copy:"):
+            st.code(plain, language=None)
 
 
 def quick_replies(options: list[str], key: str) -> None:
@@ -227,12 +248,15 @@ def send(prompt: str) -> None:
         st.text(prompt)
     with st.chat_message("assistant", avatar=":material/support_agent:"), st.spinner("Checking that for you..."):
         body = ws_chat(prompt)
-        if body is None:  # WebSocket unavailable: fall back to the REST endpoint
+        if body is None:
+            st.session_state.chat_transport = "REST fallback"
             res = api("POST", "/api/v1/chat", json={"message": prompt})
             if res.status_code != 200:
-                st.error("We couldn't complete your request. Please try again.")
+                st.session_state.failed_prompt = prompt
+                st.error("We couldn't complete your request. The service may be busy—please retry.")
                 return
             body = res.json()
+        st.session_state.failed_prompt = None
         html_text, label = render_answer(body["answer"])
         turn = {
             "role": "assistant", "content": html_text, "label": label, "meta": meta_badges(body),
@@ -245,8 +269,10 @@ def send(prompt: str) -> None:
 
 def chat_view() -> None:
     first_name = html.escape(st.session_state.name.split()[0])
+    transport = st.session_state.get("chat_transport", "Connecting")
+    transport_class = "fallback" if transport == "REST fallback" else "offline" if transport == "Offline" else ""
     st.markdown('<div class="retiq-topline"><span>Customer care / Assistant</span>'
-                '<span>RetiQ assistant</span></div>', unsafe_allow_html=True)
+                f'<span class="retiq-status {transport_class}">{html.escape(transport)}</span></div>', unsafe_allow_html=True)
     st.markdown(f'<div class="retiq-welcome"><div class="retiq-eyebrow">YOUR CARE WORKSPACE</div>'
                 f'<h1>Welcome, {first_name}.</h1>'
                 '<p>What can we help you with today?</p></div>', unsafe_allow_html=True)
@@ -274,7 +300,13 @@ def chat_view() -> None:
     if last and last["role"] == "assistant" and last.get("suggestions"):
         quick_replies(last["suggestions"], f"pick-{len(st.session_state.history)}")
 
-    prompt = st.chat_input("Ask about an order, a return, or product availability") or st.session_state.pop("queued", None)
+    if st.session_state.get("failed_prompt"):
+        if st.button("Retry last message", icon=":material/replay:", use_container_width=True):
+            st.session_state.queued = st.session_state.failed_prompt
+            st.session_state.failed_prompt = None
+            st.rerun()
+    st.caption("Up to 2,000 characters")
+    prompt = st.chat_input("Ask about an order, a return, or product availability", max_chars=2000) or st.session_state.pop("queued", None)
     if prompt:
         send(prompt)
         st.rerun()  # redraw: hide the starter buttons, show order buttons under the new reply
@@ -295,8 +327,10 @@ def orders_view() -> None:
     order_metric.metric("Orders", len(orders))
     refund_metric.metric("Refund requests", len(refunds))
     st.subheader("Order history")
-    if orders:
-        for order in orders:
+    order_search = st.text_input("Search orders", placeholder="Order ID or item name", key="order_search")
+    visible_orders = [o for o in orders if order_search.lower() in f"{o['order_id']} {o['item_name']}".lower()] if order_search else orders
+    if visible_orders:
+        for order in visible_orders:
             with st.container(border=True):
                 details, delivery = st.columns([3, 2], gap="large")
                 details.caption(f"ORDER {order['order_id']}")
@@ -316,18 +350,21 @@ def orders_view() -> None:
                 details.button("Ask about this order", icon=":material/chat_bubble_outline:",
                                key=f"ask-{order['order_id']}", on_click=ask_about_order, args=(order["order_id"],))
     else:
-        st.info("You don't have any orders yet.")
+        st.info("No orders match your search criteria.")
     st.subheader("Refund requests")
-    if refunds:
+    refund_search = st.text_input("Search refund requests", placeholder="Request or order ID", key="refund_search")
+    refund_status = st.selectbox("Refund status", ["All", "pending", "auto_approved", "needs_hitl", "denied", "approved", "rejected"], key="refund_status")
+    visible_refunds = [r for r in refunds if (not refund_search or refund_search.lower() in f"{r['request_id']} {r['order_id']}".lower()) and (refund_status == "All" or r["status"] == refund_status)]
+    if visible_refunds:
         st.dataframe(
-            refunds, use_container_width=True, hide_index=True,
+            visible_refunds, use_container_width=True, hide_index=True,
             column_order=["request_id", "order_id", "amount", "reason", "status", "created_at"],
             column_config={"request_id": "Request", "order_id": "Order",
                            "amount": st.column_config.NumberColumn("Amount", format="$%.2f"),
                            "reason": "Reason", "status": "Status", "created_at": "Requested"},
         )
     else:
-        st.info("You don't have any refund requests yet.")
+        st.info("No refund requests match your search criteria.")
     with st.expander("Privacy and conversation memory"):
         st.write("You can erase what the assistant remembers about your conversations.")
         confirmed = st.checkbox("I want to erase my conversation memory")
@@ -391,34 +428,37 @@ def hitl_view() -> None:
     st.metric("Awaiting review", len(pending))
     if not pending:
         st.info("The review queue is clear.")
-    for req in pending:
-        with st.container(border=True):
-            c1, c2 = st.columns([3, 2], gap="large")
-            c1.subheader(f"${req['amount']:,.2f}")
-            c1.caption(f"Request {req['request_id']} · Order {req['order_id']} · Customer {req['user_id']}")
-            c1.text(f"Reason: {req['reason']}")
-            c1.caption(f"Policy: {req['policy_decision']} · {', '.join(req['policy_reasons'])}")
-            c1.caption("Mock Slack alert: refund review request sent to the supervisor channel")
-            if c1.button("View order context", key=f"order-context-{req['request_id']}"):
-                order_response = api("GET", f"/api/v1/orders/{req['order_id']}")
-                if order_response.status_code == 200:
-                    order = order_response.json()
-                    c1.write(f"{order['item_name']} · Quantity {order['quantity']} · ${order['price']:,.2f}")
-                    c1.caption(f"Status: {order['status']} · Delivered: {order.get('delivered_date') or 'N/A'}")
-                    c1.caption(f"Tracking: {order.get('tracking_ref') or 'N/A'}")
-                else:
-                    c1.warning("Order context unavailable.")
-            note = c2.text_input("Decision note", key=f"note-{req['request_id']}", max_chars=500)
-            confirmed = c2.checkbox("Confirm review", key=f"confirm-{req['request_id']}")
-            a, b = c2.columns(2)
-            for col, decision, kind in ((a, "approve", "primary"), (b, "reject", "secondary")):
-                if col.button(decision.title(), key=f"{decision}-{req['request_id']}", type=kind,
-                              disabled=not confirmed, use_container_width=True):
-                    res = api("POST", f"/api/v1/hitl/{req['request_id']}/decision", json={"decision": decision, "note": note})
-                    if res.status_code == 200:
-                        st.session_state.decision_notice = f"Decision recorded for {req['request_id']}."
-                        st.rerun()
-                    c2.error("Couldn't record the decision. Refresh and try again.")
+    hitl_search = st.text_input("Search review queue", placeholder="Request, order, customer, or reason", key="hitl_search")
+    visible_pending = [r for r in pending if not hitl_search or hitl_search.lower() in f"{r['request_id']} {r['order_id']} {r['user_id']} {r['reason']}".lower()]
+    if visible_pending:
+        for req in visible_pending:
+            with st.container(border=True):
+                c1, c2 = st.columns([3, 2], gap="large")
+                c1.subheader(f"${req['amount']:,.2f}")
+                c1.caption(f"Request {req['request_id']} · Order {req['order_id']} · Customer {req['user_id']}")
+                c1.text(f"Reason: {req['reason']}")
+                c1.caption(f"Policy: {req['policy_decision']} · {', '.join(req['policy_reasons'])}")
+                c1.caption("Mock Slack alert: refund review request sent to the supervisor channel")
+                if c1.button("View order context", key=f"order-context-{req['request_id']}"):
+                    order_response = api("GET", f"/api/v1/orders/{req['order_id']}")
+                    if order_response.status_code == 200:
+                        order = order_response.json()
+                        c1.write(f"{order['item_name']} · Quantity {order['quantity']} · ${order['price']:,.2f}")
+                        c1.caption(f"Status: {order['status']} · Delivered: {order.get('delivered_date') or 'N/A'}")
+                        c1.caption(f"Tracking: {order.get('tracking_ref') or 'N/A'}")
+                    else:
+                        c1.warning("Order context unavailable.")
+                note = c2.text_input("Decision note", key=f"note-{req['request_id']}", max_chars=500)
+                confirmed = c2.checkbox("Confirm review", key=f"confirm-{req['request_id']}")
+                a, b = c2.columns(2)
+                for col, decision, kind in ((a, "approve", "primary"), (b, "reject", "secondary")):
+                    if col.button(decision.title(), key=f"{decision}-{req['request_id']}", type=kind,
+                                  disabled=not confirmed, use_container_width=True):
+                        res = api("POST", f"/api/v1/hitl/{req['request_id']}/decision", json={"decision": decision, "note": note})
+                        if res.status_code == 200:
+                            st.session_state.decision_notice = f"Decision recorded for {req['request_id']}."
+                            st.rerun()
+                        c2.error("Couldn't record the decision. Refresh and try again.")
     st.subheader("Recently decided")
     history = api_data("/api/v1/hitl/history")
     if history:
