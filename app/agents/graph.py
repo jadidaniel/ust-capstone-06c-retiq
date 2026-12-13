@@ -57,6 +57,7 @@ class ChatState(TypedDict, total=False):
     order_ref: str | None
     history: list[dict[str, str]]
     return_reason: str
+    status_only: bool
     obo_token: str
     facts: dict[str, Any]
     citations: list[str]
@@ -122,7 +123,8 @@ class Orchestrator:
         self.audit.record(request_id=s["request_id"], user_id=s["user_id"], layer="L4", decision="allow",
                           event="obo_issued", intent=res.intent, source=res.source, scopes=scopes)
         return {"intent": res.intent, "intent_source": res.source, "order_id": res.order_id, "order_ref": res.order_ref,
-                "history": history, "return_reason": res.reason, "obo_token": token}
+                "history": history, "return_reason": res.reason, "obo_token": token,
+                "status_only": res.status_only}
 
     def _route(self, s: ChatState) -> str:
         return "gather" if s["intent"] in {"WISMO", "RETURN", "INVENTORY"} else "draft"
@@ -145,7 +147,19 @@ class Orchestrator:
         if order is not None:  # control 11: validated memory write
             self.memory_guard.validate("last_order_id", order.order_id)
             self.db.memory_put(s["user_id"], "last_order_id", order.order_id)
-        if intent == "RETURN" and order is not None:
+        if intent == "RETURN" and s.get("status_only"):
+            # Read-only: report the customer's existing refund requests. Never creates one.
+            facts["status_only"] = True
+            mine = self.db.list_refunds(user_id=s["user_id"])
+            if order is not None:
+                mine = [r for r in mine if r["order_id"] == order.order_id]
+            facts["refund_status"] = [
+                {"request_id": r["request_id"], "order_id": r["order_id"], "amount": r["amount"],
+                 "status": r["status"], "note": r.get("decision_note") or ""} for r in mine[:RECENT_ORDERS]
+            ]
+            self.audit.record(request_id=s["request_id"], user_id=s["user_id"], layer="L4", decision="allow",
+                              event="refund_status_read", count=len(facts["refund_status"]))
+        elif intent == "RETURN" and order is not None:
             result = self.tools.decide_refund(token, order, s.get("return_reason", "changed_mind"))
             req = result.request or {}
             facts["refund"] = {
@@ -207,7 +221,7 @@ class Orchestrator:
         if self.output.ungrounded_facts(text, facts_text):                     # control 20 (ids / amounts)
             fallback("ungrounded_facts", layer_event=True)
         outcome = (facts.get("refund") or {}).get("outcome")
-        if self.output.promises_refund(text) and outcome != "auto_approved":    # $50 cap at the output edge
+        if self.output.promises_refund(text) and outcome != "auto_approved" and not facts.get("status_only"):    # $50 cap at the output edge
             fallback("unauthorized_refund_promise", layer_event=True)
         score = self.output.groundedness(text, [facts_text, safe])
         if score < self.output.threshold and text != safe:                      # control 20 (lexical)

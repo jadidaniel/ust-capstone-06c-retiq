@@ -35,6 +35,21 @@ _RULES: list[tuple[Intent, re.Pattern[str]]] = [
     ("INVENTORY", re.compile(r"\b(?:in\s+stock|stock|available|availability|substitut\w*|alternative|warehouse|restock)\b", re.I)),
     ("WISMO", re.compile(r"\b(?:where|track\w*|status|deliver\w*|ship\w*|eta|arriv\w*|late|delay\w*|when\s+will|wismo)\b", re.I)),
 ]
+# "What happened with my refund?" is a question about an existing request, never a new return.
+_STATUS_QUERY = re.compile(
+    r"\b(?:status|update|progress|decision|outcome|what\s+happened|happened\s+(?:to|with)|any\s+news|heard\s+back|"
+    r"approved|rejected|declined|denied|pending|where\s+is\s+my\s+(?:refund|money)|"
+    r"(?:did|has|have|is|was|were)\s+(?:my|the|you|it)\b[^.?!]{0,40}\b(?:refund|return|approved|rejected|declined|processed))\b", re.I)
+_START_RETURN = re.compile(
+    r"\b(?:(?:want|need|like|wish|plan|trying|going)\s+to\s+(?:return|refund|send\s+(?:it\s+)?back)|"
+    r"(?:start|open|begin|raise|file)\s+(?:a\s+|the\s+)?(?:return|refund)|return\s+(?:it|this|that)\b|"
+    r"(?:please\s+)?refund\s+(?:me|it|this|that)\b)", re.I)
+
+
+def is_refund_status_query(text: str) -> bool:
+    return bool(_STATUS_QUERY.search(text)) and not _START_RETURN.search(text)
+
+
 _FOLLOW_UP = re.compile(r"\b(?:it|this|that|same)\b|\b(?:my|the|that)\s+(?:last\s+)?order\b", re.I)
 _GREETING_KINDS: list[tuple[str, re.Pattern[str]]] = [
     ("bye", re.compile(r"\b(?:bye|goodbye|see\s+you|that'?s\s+all)\b", re.I)),
@@ -76,6 +91,7 @@ class IntentResult:
     source: str  # "rules" | "llm" | "default"
     provider: str | None = None
     order_ref: str | None = None  # an order number the customer typed that is not in ORD-1234 form
+    status_only: bool = False  # RETURN-intent question about an existing refund: read-only, never creates a request
 
 
 def greeting_kind(text: str) -> str:
@@ -125,7 +141,8 @@ class IntentRouterAgent:
         order_id = found or (last_order_id if not order_ref and _FOLLOW_UP.search(text) else None)
         intent = self.rules(text)
         if intent:
-            return IntentResult(intent, order_id, _reason(text), "rules", order_ref=order_ref)
+            status_only = intent == "RETURN" and is_refund_status_query(text)
+            return IntentResult(intent, order_id, _reason(text), "rules", order_ref=order_ref, status_only=status_only)
         if found or order_ref:
             # A bare order number answers our "which order?" question; otherwise it is a tracking question.
             return IntentResult(awaiting_order_for or "WISMO", order_id, _reason(text), "rules", order_ref=order_ref)
