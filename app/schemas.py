@@ -111,3 +111,26 @@ class Health(BaseModel):
     rag_backend: str
     llm: dict[str, Any]
     mcp_scan_ok: bool
+
+
+class InventoryWarehouse(BaseModel):
+    warehouse_id: str
+    city: str
+    qty_on_hand: int
+
+
+class InventorySubstitute(BaseModel):
+    sku: str
+    name: str
+    price: float
+    warehouses: list[InventoryWarehouse]
+
+
+class InventoryView(BaseModel):
+    found: bool
+    sku: str | None = None
+    name: str | None = None
+    price: float | None = None
+    total_in_stock: int = 0
+    warehouses_with_stock: list[InventoryWarehouse] = []
+    substitutes: list[InventorySubstitute] = []

@@ -26,7 +26,7 @@ from app.guardrails.middleware import role_has_scope
 from app.oidc_local import get_local_issuer
 from app.schemas import (
     AuditEntry, ChatRequest, ChatResponse, DemoLoginRequest, DemoUser, Health, HitlDecision,
-    OrderView, OutageToggle, RefundRequestView, TokenResponse,
+    InventoryView, OrderView, OutageToggle, RefundRequestView, TokenResponse,
 )
 from app.telemetry import setup_tracing
 
@@ -267,3 +267,20 @@ def audit_recent(c: C, p: Annotated[Principal, Depends(require("audit:read"))]) 
 def toggle_outage(body: OutageToggle, p: Annotated[Principal, Depends(require("ops:simulate_outage"))]) -> dict:
     llm_router.simulate_outage(body.enabled)
     return llm_router.status()
+
+
+@app.get("/api/v1/inventory/search", response_model=InventoryView)
+def search_inventory(q: str, c: C, p: Annotated[Principal, Depends(require("inventory:read"))]) -> InventoryView:
+    """Find a product by exact SKU or name and return stock/substitutes."""
+    token = c.orchestrator.obo.issue(p.user_id, p.role, agent_id="agent:inventory", scopes=["inventory:read"])
+    product = c.db.find_product(q.strip())
+    sku = product["sku"] if product else q.strip().upper()
+    data = c.orchestrator.tools.check_inventory(token, sku)
+    return InventoryView(**data)
+
+
+@app.get("/api/v1/inventory/{sku}", response_model=InventoryView)
+def get_inventory(sku: str, c: C, p: Annotated[Principal, Depends(require("inventory:read"))]) -> InventoryView:
+    token = c.orchestrator.obo.issue(p.user_id, p.role, agent_id="agent:inventory", scopes=["inventory:read"])
+    data = c.orchestrator.tools.check_inventory(token, sku.strip().upper())
+    return InventoryView(**data)
