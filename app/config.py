@@ -60,6 +60,34 @@ class Settings:
         return self.demo_auth or self.local_oidc
 
 
+# There is no mode that switches a guardrail off: FULL runs all 24 controls, FULL_PRODUCTION
+# runs the same rails and also refuses to start with demo-only settings.
+GUARDRAILS_MODES = ("FULL", "FULL_PRODUCTION")
+MIN_PROD_KEY_CHARS = 32
+
+
+class ConfigError(RuntimeError):
+    """Settings the API must not start with (fail closed)."""
+
+
+def check_settings(s: Settings) -> None:
+    """Raise ``ConfigError`` listing every problem; messages never contain secret values."""
+    problems: list[str] = []
+    if s.guardrails_mode not in GUARDRAILS_MODES:
+        problems.append(f"GUARDRAILS_MODE must be one of {', '.join(GUARDRAILS_MODES)}")
+    if s.auth_mode not in ("demo", "oidc_local", "oidc"):
+        problems.append("AUTH_MODE must be demo, oidc_local or oidc")
+    if s.guardrails_mode == "FULL_PRODUCTION":
+        if s.demo_auth:
+            problems.append("FULL_PRODUCTION does not allow AUTH_MODE=demo (use oidc_local or oidc)")
+        if len(s.obo_signing_key or "") < MIN_PROD_KEY_CHARS:
+            problems.append(f"FULL_PRODUCTION needs OBO_SIGNING_KEY of at least {MIN_PROD_KEY_CHARS} characters")
+        if s.auth_mode == "oidc" and not (s.oidc_issuer and s.oidc_audience):
+            problems.append("FULL_PRODUCTION with AUTH_MODE=oidc needs OIDC_ISSUER and OIDC_AUDIENCE")
+    if problems:
+        raise ConfigError("Refusing to start: " + "; ".join(problems))
+
+
 def get_settings() -> Settings:
     """Read settings on each call so tests can monkeypatch the environment."""
     return Settings(
@@ -78,5 +106,5 @@ def get_settings() -> Settings:
         oidc_key_path=Path(os.getenv("OIDC_LOCAL_KEY_PATH", ROOT / "data" / "oidc" / "private_key.pem")),
         session_ttl_s=_int("SESSION_TTL_S", 3600),
         rag_mode=os.getenv("RAG_MODE", "chroma").strip().lower(),
-        guardrails_mode=os.getenv("GUARDRAILS_MODE", "FULL"),
+        guardrails_mode=os.getenv("GUARDRAILS_MODE", "FULL").strip().upper(),
     )

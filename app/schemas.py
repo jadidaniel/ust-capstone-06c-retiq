@@ -111,6 +111,8 @@ class Health(BaseModel):
     rag_backend: str
     llm: dict[str, Any]
     mcp_scan_ok: bool
+    guardrails_mode: str
+    auth_mode: str
 
 
 class InventoryWarehouse(BaseModel):

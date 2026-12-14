@@ -109,7 +109,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 curl -k https://localhost/healthz
 ```
 
-Set `AUTH_MODE` (and, for `oidc_local`, `OIDC_ISSUER=https://<host>`) in `.env.prod`. nginx proxies `/ws/` (WebSocket upgrade),
+In `.env.prod` set `GUARDRAILS_MODE=FULL_PRODUCTION`, `AUTH_MODE` (and, for `oidc_local`, `OIDC_ISSUER=https://<host>`) and an `OBO_SIGNING_KEY` of 32+ characters. No mode switches a guardrail off: `FULL` (default) runs all 24 controls, `FULL_PRODUCTION` runs the same rails and refuses to start with `AUTH_MODE=demo`, a short OBO key or an `oidc` setup without issuer/audience. Any other value stops the API at start-up. `/healthz` shows the active `guardrails_mode` and `auth_mode`. nginx proxies `/ws/` (WebSocket upgrade),
 `/.well-known/`, `/api/` and `/healthz` to the API and everything else to the UI; the OIDC key is stored on the `api-data` volume.
 
 Hardening: non-root image, read-only root FS, `cap_drop: ALL`, `no-new-privileges`, internal-only network for
