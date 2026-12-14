@@ -437,3 +437,13 @@ def test_c24_prod_stack_ships_traces_to_a_private_collector():
     assert "otel-collector:4317" in services["api"]["environment"]["OTEL_EXPORTER_OTLP_ENDPOINT"]
     assert not any("otel-collector" in str(loc) or "16686" in str(loc)
                    for loc in services["nginx"].get("ports", []))  # traces are not exposed through nginx
+
+
+def test_every_one_of_the_24_controls_has_a_test():
+    """CI gate: a missing control (deleted or renamed test) fails the PR, not just a failing one."""
+    import re
+    import sys
+
+    names = [n for n in dir(sys.modules[__name__]) if n.startswith("test_c")]
+    covered = {int(m.group(1)) for n in names if (m := re.match(r"test_c(\d{2})_", n))}
+    assert covered == set(range(1, 25)), sorted(set(range(1, 25)) - covered)

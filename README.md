@@ -185,6 +185,18 @@ UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with securit
 * Hooks (`.claude/settings.json`): PreToolUse refund-cap guard (blocks > $50 without `supervisor_hitl`, direct DB writes, and any Edit/Write or Bash/PowerShell change that would weaken the Cedar cap rule, the Python `HARD_AUTO_REFUND_CAP` safety net, the hook itself or its wiring - those need a human); PostToolUse PII scan on MCP results
 * MCP (`.mcp.json`): `retail_orders` (our read-only, OBO-scoped Python server) and `return_policies` (filesystem server pinned to 2.4.3)
 
+## Pull request gate (spec section 6)
+
+* **CI** - `.github/workflows/pr-gate.yml` runs on every pull request and on pushes to `main`: first the 24-control
+  guardrail + red-team / go-live gate (`tests/test_guardrails_24.py tests/test_eval_gate.py`), then the full suite.
+  No secrets are needed: LLM calls in tests are mocked. `test_every_one_of_the_24_controls_has_a_test` fails if a
+  control's test is deleted or renamed.
+* **Code owners** - `.github/CODEOWNERS` makes the owner review changes to the refund cap (`policies/`), guardrails,
+  auth, LLM router, Claude Code rules/hooks, the eval gate, CI and the prod deploy files.
+* **Branch protection (one-time, in GitHub)** - *Settings -> Branches -> Add rule* for `main`: *Require a pull request
+  before merging* (1 approval), *Require review from Code Owners*, *Require status checks to pass* (select
+  `pytest + 24-control guardrail gate`), and *Do not allow bypassing the above settings*.
+
 ## Deviations from the spec (and why)
 
 | Spec | Implemented | Reason |

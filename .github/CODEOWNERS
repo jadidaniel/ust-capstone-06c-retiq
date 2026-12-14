@@ -1,0 +1,24 @@
+# Code owners must approve pull requests that touch these paths
+# (with "Require review from Code Owners" turned on for main - see README "Pull request gate").
+# The owner needs write access to the repository, otherwise GitHub ignores the line.
+
+# $50 refund cap, OBO isolation, guardrails (CLAUDE.md: cap changes need a human reviewer)
+/policies/                      @jamsheer-thottathil
+/app/guardrails/                @jamsheer-thottathil
+/app/llm_router.py              @jamsheer-thottathil
+/app/auth.py                    @jamsheer-thottathil
+/app/oidc_local.py              @jamsheer-thottathil
+
+# Claude Code rules, hooks and MCP wiring
+/CLAUDE.md                      @jamsheer-thottathil
+/.claude/                       @jamsheer-thottathil
+/.mcp.json                      @jamsheer-thottathil
+/scripts/hooks/                 @jamsheer-thottathil
+
+# Red-team / go-live gate, CI and production deploy
+/tests/test_guardrails_24.py    @jamsheer-thottathil
+/tests/test_eval_gate.py        @jamsheer-thottathil
+/data/eval/                     @jamsheer-thottathil
+/.github/                       @jamsheer-thottathil
+/docker-compose.prod.yml        @jamsheer-thottathil
+/deploy/                        @jamsheer-thottathil
