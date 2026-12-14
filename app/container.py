@@ -10,7 +10,7 @@ from app import llm_router
 from app.agents.cx_resolution import CXResolutionAgent
 from app.agents.graph import Orchestrator
 from app.agents.intent_router import IntentRouterAgent
-from app.config import ROOT, Settings, get_settings
+from app.config import ROOT, Settings, check_settings, get_settings
 from app.db import RetailDB, open_db
 from app.guardrails.audit import AuditLog
 from app.guardrails.mcp_scan import ScanReport, scan_project
@@ -34,6 +34,7 @@ class Container:
 def build(settings: Settings | None = None, *, llm: Callable[..., llm_router.LLMResponse] | None = None,
           gateway: GatewayBudget | None = None) -> Container:
     s = settings or get_settings()
+    check_settings(s)  # fail closed on a bad GUARDRAILS_MODE / demo settings in production
     db = open_db(s.db_path, s.seed_path)
     obo = OBOTokenService(s.obo_signing_key)
     policy = CedarPolicyEngine(s.cedar_dir)

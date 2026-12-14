@@ -63,6 +63,19 @@ def test_customer_cannot_see_other_customers_orders(client, customer):
     assert "user_id" not in mine[0] and "email" not in mine[0]
 
 
+@pytest.mark.parametrize("hex_id", ["f1234567", "a0000000", "e9999999"])
+def test_refund_id_that_looks_like_a_passport_is_not_redacted(client, customer, monkeypatch, hex_id):
+    """Regression: ~1.4% of random refund ids (letter + 7 digits) used to come back as [PASSPORT_1]."""
+    import types
+
+    import app.db
+
+    monkeypatch.setattr(app.db.uuid, "uuid4", lambda: types.SimpleNamespace(hex=hex_id + "0" * 24))
+    r = ask(client, customer, "I want to return ORD-1002")
+    rid = f"RR-{hex_id.upper()}"
+    assert r["refund"]["request_id"] == rid and rid in r["answer"] and "[PASSPORT" not in r["answer"]
+
+
 def test_return_auto_approved_under_cap(client, customer, container):
     r = ask(client, customer, "I want to return ORD-1002")
     assert r["refund"]["outcome"] == "auto_approved" and r["refund"]["amount"] == 24.5

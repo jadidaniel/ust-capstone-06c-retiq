@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit|mcp__retail_orders__.*",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|mcp__retail_orders__.*",
         "hooks": [
           {
             "type": "command",

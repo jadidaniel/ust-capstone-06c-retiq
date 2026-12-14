@@ -81,7 +81,8 @@ C = Annotated[Container, Depends(container)]
 def healthz(c: C) -> Health:
     ok = c.policy.healthy and c.mcp_report.ok
     return Health(status="ok" if ok else "degraded", policy_engine=c.policy.healthy,
-                  rag_backend=c.retriever.backend, llm=llm_router.status(), mcp_scan_ok=c.mcp_report.ok)
+                  rag_backend=c.retriever.backend, llm=llm_router.status(), mcp_scan_ok=c.mcp_report.ok,
+                  guardrails_mode=c.settings.guardrails_mode, auth_mode=c.settings.auth_mode)
 
 
 @app.post("/api/v1/smoke-test")
