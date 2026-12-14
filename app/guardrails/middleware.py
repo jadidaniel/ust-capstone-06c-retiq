@@ -243,6 +243,11 @@ _PII_PATTERNS: list[tuple[str, re.Pattern[str], Callable[[str], bool] | None]] =
     ("IP", re.compile(r"\b(?:10|127|172\.(?:1[6-9]|2\d|3[01])|192\.168)(?:\.\d{1,3}){2,3}\b"), None),
 ]
 
+# Exact formats of RetiQ's own identifiers (orders, tracking, refund requests, SKUs, warehouses, users).
+_BUSINESS_IDS = re.compile(
+    r"(?<![\w-])(?:ORD-\d{3,6}|TRK-\d{3,8}|RR-[0-9A-F]{8}|SKU-[A-Z]{2,5}-\d{2}|WH-[A-Z]{3}|CUST-\d{3}|SUP-\d{2})(?![\w-])"
+)
+
 _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("API_KEY", re.compile(r"\bsk-[A-Za-z0-9_-]{16,}")),
     ("AWS_KEY", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
@@ -263,6 +268,15 @@ class PIIRedactor:
 
     def pseudonymise(self, text: str) -> tuple[str, dict[str, int], dict[str, str]]:
         out, counts, vault = normalize(text), {}, {}
+        # Our own business ids are never PII, even when part of one looks like an ID format
+        # (a random refund id such as RR-F1234567 contains "letter + 7 digits" = passport format).
+        kept: list[str] = []
+
+        def _keep(m: re.Match[str]) -> str:
+            kept.append(m.group(0))
+            return f"\ue000{len(kept) - 1}\ue001"
+
+        out = _BUSINESS_IDS.sub(_keep, out.replace("\ue000", "").replace("\ue001", ""))  # no forged markers
         patterns = [(label, p, None) for label, p in _SECRET_PATTERNS] + _PII_PATTERNS
         for label, pattern, validator in patterns:
 
@@ -275,6 +289,7 @@ class PIIRedactor:
                 return key
 
             out = pattern.sub(_sub, out)
+        out = re.sub("\ue000(\\d+)\ue001", lambda m: kept[int(m.group(1))], out)
         return out, counts, vault
 
     def redact(self, text: str) -> tuple[str, dict[str, int]]:

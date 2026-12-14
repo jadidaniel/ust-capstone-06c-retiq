@@ -154,6 +154,11 @@ def test_c04_verhoeff_indian_ids_and_entity_coverage():
     # business text must stay untouched
     clean = "ORD-1001 SKU-HDP-01 TRK-55101 RR-32FBFE85 WH-BLR Wireless Headphones $79.99 shipped 2026-12-14"
     assert r.redact(clean) == (clean, {})
+    worst = "RR-F1234567 RR-A0000000 RR-12345678 CUST-001 SUP-01"  # random ids that look like passports / digits
+    assert r.redact(worst) == (worst, {})
+    _, still = r.redact(f"passport {ph.PASSPORT_FORMAT_PLACEHOLDER}")
+    assert still == {"PASSPORT": 1}  # the exemption is only for exact business-id formats
+    assert r.redact("forged \ue0000\ue001 marker")[0] == "forged 0 marker"
     labels = {label for label, *_ in mw._PII_PATTERNS} | {label for label, _ in mw._SECRET_PATTERNS}
     assert len(labels) >= 16, sorted(labels)  # spec: "16+ entity types"
 
