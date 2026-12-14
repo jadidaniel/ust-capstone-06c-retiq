@@ -112,6 +112,13 @@ curl -k https://localhost/healthz
 In `.env.prod` set `GUARDRAILS_MODE=FULL_PRODUCTION`, `AUTH_MODE` (and, for `oidc_local`, `OIDC_ISSUER=https://<host>`) and an `OBO_SIGNING_KEY` of 32+ characters. No mode switches a guardrail off: `FULL` (default) runs all 24 controls, `FULL_PRODUCTION` runs the same rails and refuses to start with `AUTH_MODE=demo`, a short OBO key or an `oidc` setup without issuer/audience. Any other value stops the API at start-up. `/healthz` shows the active `guardrails_mode` and `auth_mode`. nginx proxies `/ws/` (WebSocket upgrade),
 `/.well-known/`, `/api/` and `/healthz` to the API and everything else to the UI; the OIDC key is stored on the `api-data` volume.
 
+**Traces (control 24):** the stack includes Jaeger as `otel-collector`. The API sends one `retiq.chat` span per
+message (attributes: request id, role, intent, blocked, provider; events: each guardrail decision such as
+`guardrail.L2.block`) - no names or message text. Open **http://127.0.0.1:16686** on the Docker host, choose service
+`retiq-api` and *Find Traces*. The UI is published on the host's loopback only (not through nginx) and keeps traces in
+memory, so they are lost on restart. Without Docker, tracing stays off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set;
+the audit files in `logs/` are written either way.
+
 Hardening: non-root image, read-only root FS, `cap_drop: ALL`, `no-new-privileges`, internal-only network for
 UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with security headers.
 

@@ -422,3 +422,18 @@ def test_c24_audit_trail_siem_and_no_raw_text(client, customer, container, env):
     first = audit._chain[0]
     first["decision"] = "tampered"
     assert not audit.verify_chain()
+
+
+def test_c24_prod_stack_ships_traces_to_a_private_collector():
+    import yaml
+
+    compose = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))
+    services = compose["services"]
+    collector = services["otel-collector"]
+    assert collector["image"].startswith("jaegertracing/jaeger:") and ":-latest" not in collector["image"]
+    assert collector["read_only"] is True and collector["cap_drop"] == ["ALL"]
+    assert collector["ports"] == ["127.0.0.1:16686:16686"]  # UI on loopback only; OTLP 4317 not published
+    assert "internal" in collector["networks"]
+    assert "otel-collector:4317" in services["api"]["environment"]["OTEL_EXPORTER_OTLP_ENDPOINT"]
+    assert not any("otel-collector" in str(loc) or "16686" in str(loc)
+                   for loc in services["nginx"].get("ports", []))  # traces are not exposed through nginx

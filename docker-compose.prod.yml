@@ -10,6 +10,9 @@
 # Secrets come from .env.prod (never committed). TLS cert/key go in deploy/certs/ (not committed).
 # Egress control: only `api` can reach the internet (for the Claude proxy); Ollama, UI and
 # nginx-backend traffic stay on the internal network.
+#
+# Tracing (control 24): the API sends OpenTelemetry spans over OTLP to `otel-collector` (Jaeger
+# all-in-one, in-memory). Jaeger UI: http://127.0.0.1:16686 on the Docker host only (not via nginx).
 
 x-hardening: &hardening
   read_only: true
@@ -34,6 +37,7 @@ services:
       LOG_DIR: /app/logs
       OLLAMA_URL: http://ollama:11434/api/chat
       EGRESS_ALLOWLIST: llmproxy.ustrnd.com,ollama
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
       HOME: /tmp
     volumes:
       - api-data:/app/var
@@ -41,6 +45,8 @@ services:
     networks: [internal, egress]
     depends_on:
       ollama:
+        condition: service_started
+      otel-collector:
         condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz').status==200 else 1)"]
@@ -77,6 +83,15 @@ services:
       - ollama-models:/root/.ollama
     networks: [egress]
 
+  otel-collector:
+    <<: *hardening
+    image: jaegertracing/jaeger:${JAEGER_IMAGE_TAG:-2.5.0}  # Jaeger v2 all-in-one: OTLP in, trace UI out
+    environment:
+      JAEGER_LISTEN_HOST: 0.0.0.0  # accept OTLP from other containers, not only localhost
+    # OTLP gRPC 4317 stays on the internal network; only the UI is published, and only on the host's loopback.
+    ports: ["127.0.0.1:16686:16686"]
+    networks: [internal, observability]
+
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
@@ -93,6 +108,7 @@ networks:
     internal: true
   egress: {}
   public: {}
+  observability: {}  # only so the Jaeger UI port can be published to 127.0.0.1
 
 volumes:
   api-data: {}
