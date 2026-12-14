@@ -140,7 +140,7 @@ UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with securit
 | 1 | OIDC auth & scoped keys | `app/auth.py` + `app/oidc_local.py` (`AUTH_MODE=demo|oidc_local|oidc`), role scopes in `middleware.ROLE_SCOPES` |
 | 2 | Rate limit, budget, circuit breaker | `GatewayBudget`; `llm_router.CircuitBreaker` (Claude + Ollama) |
 | 3 | ZDR / private endpoints | `LLM_FORCE_LOCAL`, local Ollama, UST proxy endpoint |
-| 4 | PII & secret redaction | `PIIRedactor` (Luhn-checked cards, IDs, secrets, pseudonymisation vault) |
+| 4 | PII & secret redaction | `PIIRedactor`: 18 entity types - card (Luhn), Aadhaar (Verhoeff), PAN, GSTIN, IFSC, UPI ID, IBAN, SSN, passport, email, phone, internal IP, API / AWS / GitHub keys, bearer tokens, JWTs, private keys - with a pseudonymisation vault |
 | 5 | Injection classifier | `PromptInjectionDetector` + `deobfuscated_variants` (Base64/hex/URL/leet/spacing/full-width, multilingual) |
 | 6 | Topic rail | `TopicRail` |
 | 7 | Harmful-content moderation | `ContentModerator` |
