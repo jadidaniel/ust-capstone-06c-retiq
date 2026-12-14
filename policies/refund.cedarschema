@@ -1,0 +1,34 @@
+// Cedar schema for policies/refund.cedar - validated in tests/test_policy_cedar.py.
+entity User = {
+  role: String,
+};
+
+entity Order = {
+  owner: User,
+  status: String,
+  returnable: Bool,
+  paid_cents: Long,
+};
+
+action view_order appliesTo {
+  principal: [User],
+  resource: [Order],
+};
+
+action auto_refund, request_refund_review appliesTo {
+  principal: [User],
+  resource: [Order],
+  context: {
+    amount_cents: Long,
+    days_since_delivery: Long,
+    has_open_refund: Bool,
+  },
+};
+
+action decide_refund appliesTo {
+  principal: [User],
+  resource: [Order],
+  context: {
+    request_status: String,
+  },
+};

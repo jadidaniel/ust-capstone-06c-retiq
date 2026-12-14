@@ -1,5 +1,13 @@
 .env
+.env.*
+!.env.example
 __pycache__/
 .pytest_cache/
-*.duckdb
 .venv/
+*.duckdb
+data/*.db
+data/chroma/
+data/oidc/
+*.pem
+logs/
+deploy/certs/

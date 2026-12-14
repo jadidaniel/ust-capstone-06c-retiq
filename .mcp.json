@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "retail_orders": {
+      "command": "python",
+      "args": ["-m", "app.mcp_server"]
+    },
+    "return_policies": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.3", "./data/policies"]
+    }
+  }
+}

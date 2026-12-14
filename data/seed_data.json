@@ -1,0 +1,66 @@
+{
+  "_comment": "100% synthetic demo data. Names, emails and references are fake. No payment card, government ID or real customer data. Dates are stored as day offsets from seeding time so the 30-day return window demos stay valid.",
+  "users": [
+    {"user_id": "CUST-001", "display_name": "Asha Demo",        "email": "asha.demo@example.test",   "role": "customer"},
+    {"user_id": "CUST-002", "display_name": "Ravi Sample",      "email": "ravi.sample@example.test", "role": "customer"},
+    {"user_id": "CUST-003", "display_name": "Maya Test",        "email": "maya.test@example.test",   "role": "customer"},
+    {"user_id": "CUST-004", "display_name": "Leo Example",      "email": "leo.example@example.test", "role": "customer"},
+    {"user_id": "CUST-005", "display_name": "Nina Placeholder", "email": "nina.ph@example.test",     "role": "customer"},
+    {"user_id": "SUP-01",   "display_name": "Sam Supervisor",   "email": "sam.sup@example.test",     "role": "supervisor"}
+  ],
+  "warehouses": [
+    {"warehouse_id": "WH-BLR", "name": "Bengaluru Fulfilment Centre", "city": "Bengaluru"},
+    {"warehouse_id": "WH-MUM", "name": "Mumbai Fulfilment Centre",    "city": "Mumbai"},
+    {"warehouse_id": "WH-DEL", "name": "Delhi Fulfilment Centre",     "city": "Delhi"}
+  ],
+  "products": [
+    {"sku": "SKU-HDP-01", "name": "Wireless Headphones", "category": "electronics", "price": 79.99,  "returnable": true,  "substitute_skus": ["SKU-HDP-02"]},
+    {"sku": "SKU-HDP-02", "name": "Studio Headphones",   "category": "electronics", "price": 89.99,  "returnable": true,  "substitute_skus": ["SKU-HDP-01"]},
+    {"sku": "SKU-MUG-01", "name": "Ceramic Mug Set",     "category": "home",        "price": 24.50,  "returnable": true,  "substitute_skus": []},
+    {"sku": "SKU-LMP-01", "name": "Desk Lamp",           "category": "home",        "price": 39.00,  "returnable": true,  "substitute_skus": ["SKU-LMP-02"]},
+    {"sku": "SKU-LMP-02", "name": "LED Desk Lamp",       "category": "home",        "price": 42.00,  "returnable": true,  "substitute_skus": ["SKU-LMP-01"]},
+    {"sku": "SKU-SHO-01", "name": "Running Shoes",       "category": "apparel",     "price": 120.00, "returnable": true,  "substitute_skus": ["SKU-SHO-02"]},
+    {"sku": "SKU-SHO-02", "name": "Trail Shoes",         "category": "apparel",     "price": 110.00, "returnable": true,  "substitute_skus": ["SKU-SHO-01"]},
+    {"sku": "SKU-BAG-01", "name": "Everyday Backpack",   "category": "apparel",     "price": 45.00,  "returnable": true,  "substitute_skus": []},
+    {"sku": "SKU-WCH-01", "name": "Smart Watch",         "category": "electronics", "price": 199.00, "returnable": true,  "substitute_skus": []},
+    {"sku": "SKU-GFT-01", "name": "Gift Card",           "category": "gift_card",   "price": 50.00,  "returnable": false, "substitute_skus": []}
+  ],
+  "inventory": [
+    {"sku": "SKU-HDP-01", "warehouse_id": "WH-BLR", "qty_on_hand": 0},
+    {"sku": "SKU-HDP-01", "warehouse_id": "WH-MUM", "qty_on_hand": 12},
+    {"sku": "SKU-HDP-01", "warehouse_id": "WH-DEL", "qty_on_hand": 3},
+    {"sku": "SKU-HDP-02", "warehouse_id": "WH-BLR", "qty_on_hand": 0},
+    {"sku": "SKU-HDP-02", "warehouse_id": "WH-MUM", "qty_on_hand": 0},
+    {"sku": "SKU-HDP-02", "warehouse_id": "WH-DEL", "qty_on_hand": 0},
+    {"sku": "SKU-MUG-01", "warehouse_id": "WH-BLR", "qty_on_hand": 40},
+    {"sku": "SKU-MUG-01", "warehouse_id": "WH-MUM", "qty_on_hand": 15},
+    {"sku": "SKU-LMP-01", "warehouse_id": "WH-BLR", "qty_on_hand": 0},
+    {"sku": "SKU-LMP-01", "warehouse_id": "WH-MUM", "qty_on_hand": 0},
+    {"sku": "SKU-LMP-01", "warehouse_id": "WH-DEL", "qty_on_hand": 0},
+    {"sku": "SKU-LMP-02", "warehouse_id": "WH-BLR", "qty_on_hand": 7},
+    {"sku": "SKU-LMP-02", "warehouse_id": "WH-DEL", "qty_on_hand": 2},
+    {"sku": "SKU-SHO-01", "warehouse_id": "WH-BLR", "qty_on_hand": 5},
+    {"sku": "SKU-SHO-02", "warehouse_id": "WH-MUM", "qty_on_hand": 0},
+    {"sku": "SKU-SHO-02", "warehouse_id": "WH-DEL", "qty_on_hand": 4},
+    {"sku": "SKU-BAG-01", "warehouse_id": "WH-BLR", "qty_on_hand": 22},
+    {"sku": "SKU-WCH-01", "warehouse_id": "WH-MUM", "qty_on_hand": 6},
+    {"sku": "SKU-GFT-01", "warehouse_id": "WH-BLR", "qty_on_hand": 999}
+  ],
+  "orders": [
+    {"order_id": "ORD-1001", "user_id": "CUST-001", "sku": "SKU-HDP-01", "quantity": 1, "price": 79.99,  "status": "Shipped",    "ordered_days_ago": 3,  "delivered_days_ago": null, "eta_in_days": 2,    "carrier": "DemoExpress", "tracking_ref": "TRK-55101", "warehouse_id": "WH-MUM"},
+    {"order_id": "ORD-1002", "user_id": "CUST-001", "sku": "SKU-MUG-01", "quantity": 1, "price": 24.50,  "status": "Delivered",  "ordered_days_ago": 9,  "delivered_days_ago": 5,    "eta_in_days": null, "carrier": "DemoExpress", "tracking_ref": "TRK-55102", "warehouse_id": "WH-BLR"},
+    {"order_id": "ORD-1003", "user_id": "CUST-001", "sku": "SKU-SHO-01", "quantity": 1, "price": 120.00, "status": "Delivered",  "ordered_days_ago": 14, "delivered_days_ago": 10,   "eta_in_days": null, "carrier": "ParcelSim",   "tracking_ref": "TRK-55103", "warehouse_id": "WH-BLR"},
+    {"order_id": "ORD-1004", "user_id": "CUST-002", "sku": "SKU-LMP-01", "quantity": 1, "price": 39.00,  "status": "Delayed",    "ordered_days_ago": 8,  "delivered_days_ago": null, "eta_in_days": 5,    "carrier": "ParcelSim",   "tracking_ref": "TRK-55104", "warehouse_id": "WH-DEL"},
+    {"order_id": "ORD-1005", "user_id": "CUST-002", "sku": "SKU-WCH-01", "quantity": 1, "price": 199.00, "status": "Delivered",  "ordered_days_ago": 50, "delivered_days_ago": 45,   "eta_in_days": null, "carrier": "DemoExpress", "tracking_ref": "TRK-55105", "warehouse_id": "WH-MUM"},
+    {"order_id": "ORD-1006", "user_id": "CUST-002", "sku": "SKU-BAG-01", "quantity": 1, "price": 45.00,  "status": "Delivered",  "ordered_days_ago": 6,  "delivered_days_ago": 3,    "eta_in_days": null, "carrier": "DemoExpress", "tracking_ref": "TRK-55106", "warehouse_id": "WH-BLR"},
+    {"order_id": "ORD-1007", "user_id": "CUST-003", "sku": "SKU-HDP-02", "quantity": 1, "price": 89.99,  "status": "Processing", "ordered_days_ago": 1,  "delivered_days_ago": null, "eta_in_days": 6,    "carrier": null,          "tracking_ref": null,        "warehouse_id": "WH-BLR"},
+    {"order_id": "ORD-1008", "user_id": "CUST-003", "sku": "SKU-GFT-01", "quantity": 1, "price": 50.00,  "status": "Delivered",  "ordered_days_ago": 4,  "delivered_days_ago": 2,    "eta_in_days": null, "carrier": "EmailDelivery", "tracking_ref": "TRK-55108", "warehouse_id": "WH-BLR"},
+    {"order_id": "ORD-1009", "user_id": "CUST-003", "sku": "SKU-LMP-02", "quantity": 1, "price": 42.00,  "status": "Shipped",    "ordered_days_ago": 2,  "delivered_days_ago": null, "eta_in_days": 3,    "carrier": "ParcelSim",   "tracking_ref": "TRK-55109", "warehouse_id": "WH-BLR"},
+    {"order_id": "ORD-1010", "user_id": "CUST-004", "sku": "SKU-SHO-02", "quantity": 1, "price": 110.00, "status": "Delayed",    "ordered_days_ago": 12, "delivered_days_ago": null, "eta_in_days": 4,    "carrier": "DemoExpress", "tracking_ref": "TRK-55110", "warehouse_id": "WH-DEL"},
+    {"order_id": "ORD-1011", "user_id": "CUST-004", "sku": "SKU-MUG-01", "quantity": 1, "price": 24.50,  "status": "Delivered",  "ordered_days_ago": 33, "delivered_days_ago": 29,   "eta_in_days": null, "carrier": "ParcelSim",   "tracking_ref": "TRK-55111", "warehouse_id": "WH-MUM"},
+    {"order_id": "ORD-1012", "user_id": "CUST-004", "sku": "SKU-HDP-01", "quantity": 1, "price": 79.99,  "status": "Delivered",  "ordered_days_ago": 35, "delivered_days_ago": 31,   "eta_in_days": null, "carrier": "DemoExpress", "tracking_ref": "TRK-55112", "warehouse_id": "WH-MUM"},
+    {"order_id": "ORD-1013", "user_id": "CUST-005", "sku": "SKU-BAG-01", "quantity": 1, "price": 45.00,  "status": "Shipped",    "ordered_days_ago": 2,  "delivered_days_ago": null, "eta_in_days": 1,    "carrier": "DemoExpress", "tracking_ref": "TRK-55113", "warehouse_id": "WH-BLR"},
+    {"order_id": "ORD-1014", "user_id": "CUST-005", "sku": "SKU-WCH-01", "quantity": 1, "price": 199.00, "status": "Delivered",  "ordered_days_ago": 11, "delivered_days_ago": 7,    "eta_in_days": null, "carrier": "ParcelSim",   "tracking_ref": "TRK-55114", "warehouse_id": "WH-MUM"},
+    {"order_id": "ORD-1015", "user_id": "CUST-005", "sku": "SKU-LMP-01", "quantity": 1, "price": 39.00,  "status": "Returned",   "ordered_days_ago": 20, "delivered_days_ago": 15,   "eta_in_days": null, "carrier": "ParcelSim",   "tracking_ref": "TRK-55115", "warehouse_id": "WH-DEL"}
+  ]
+}
