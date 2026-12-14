@@ -175,7 +175,7 @@ UI/Ollama, egress only for the API (to the Claude proxy), nginx TLS with securit
 * Skills: `.claude/skills/order-lookup`, `.claude/skills/cx-recovery-offer`
 * Subagents: `.claude/agents/` — IntentRouterAgent, InventoryAgent, CXResolutionAgent
 * Slash command: `/resolve-order ORD-1003 CUST-001 damaged`
-* Hooks (`.claude/settings.json`): PreToolUse refund-cap guard (blocks > $50 without `supervisor_hitl`, direct DB writes, weakening the cap rule); PostToolUse PII scan on MCP results
+* Hooks (`.claude/settings.json`): PreToolUse refund-cap guard (blocks > $50 without `supervisor_hitl`, direct DB writes, and any Edit/Write or Bash/PowerShell change that would weaken the Cedar cap rule, the Python `HARD_AUTO_REFUND_CAP` safety net, the hook itself or its wiring - those need a human); PostToolUse PII scan on MCP results
 * MCP (`.mcp.json`): `retail_orders` (our read-only, OBO-scoped Python server) and `return_policies` (filesystem server pinned to 2.4.3)
 
 ## Deviations from the spec (and why)
