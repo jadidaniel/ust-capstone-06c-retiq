@@ -120,27 +120,67 @@ git checkout feat-backend
 
 ### 2. Create `.env.prod`
 
-Generates both signing keys and writes the file without a BOM (Docker needs that). Then put the UST proxy key and
-model name in with `notepad .env.prod`. `.env.prod` is git-ignored - never commit or share it.
+`.env.prod` holds the production settings and secrets. It is git-ignored - never commit or share it.
+
+**Expected content** (the minimum; everything else has the right default):
+
+```
+# Claude via the UST proxy (without these, answers come from Ollama / templates)
+ANTHROPIC_API_KEY=<your UST proxy key>
+ANTHROPIC_MODEL=<the model name the proxy gives you>
+
+# Production mode: refuses demo login and weak keys at start-up
+GUARDRAILS_MODE=FULL_PRODUCTION
+AUTH_MODE=oidc_local
+OIDC_ISSUER=https://localhost
+
+# Signs the agents' on-behalf-of tool tokens: at least 32 random characters
+OBO_SIGNING_KEY=<40 random characters>
+```
+
+Create it once with this script: it generates `OBO_SIGNING_KEY`, writes the file without a BOM (Docker needs that) and
+never overwrites an existing `.env.prod`. Then replace the two `PUT-...` placeholders with `notepad .env.prod`.
 
 ```powershell
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-function New-Key([int]$n) { $b = New-Object byte[] ($n * 2); $rng.GetBytes($b); ([Convert]::ToBase64String($b) -replace '[+/=]', '').Substring(0, $n) }
-$lines = @(
-  "ANTHROPIC_API_KEY=PUT-YOUR-UST-PROXY-KEY-HERE",
-  "ANTHROPIC_MODEL=PUT-THE-PROXY-MODEL-NAME-HERE",
-  "LLM_PROXY_URL=https://llmproxy.ustrnd.com/",
-  "GUARDRAILS_MODE=FULL_PRODUCTION",
-  "AUTH_MODE=oidc_local",
-  "OIDC_ISSUER=https://localhost",
-  "OIDC_AUDIENCE=retiq-api",
-  "SESSION_SIGNING_KEY=$(New-Key 48)",
-  "OBO_SIGNING_KEY=$(New-Key 40)",
-  "RAG_MODE=chroma",
-  "JAEGER_IMAGE_TAG=2.5.0"
-)
-[System.IO.File]::WriteAllLines("$PWD\.env.prod", $lines, (New-Object System.Text.UTF8Encoding($false)))
+if (Test-Path .env.prod) { Write-Host ".env.prod already exists - not overwritten" } else {
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  function New-Key([int]$n) { $b = New-Object byte[] ($n * 2); $rng.GetBytes($b); ([Convert]::ToBase64String($b) -replace '[+/=]', '').Substring(0, $n) }
+  $lines = @(
+    "ANTHROPIC_API_KEY=PUT-YOUR-UST-PROXY-KEY-HERE",
+    "ANTHROPIC_MODEL=PUT-THE-PROXY-MODEL-NAME-HERE",
+    "GUARDRAILS_MODE=FULL_PRODUCTION",
+    "AUTH_MODE=oidc_local",
+    "OIDC_ISSUER=https://localhost",
+    "OBO_SIGNING_KEY=$(New-Key 40)"
+  )
+  [System.IO.File]::WriteAllLines("$PWD\.env.prod", $lines, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host "Created .env.prod - now run: notepad .env.prod"
+}
 ```
+
+**Optional** - add only if you need something other than the default:
+
+| Setting | Default | When to set it |
+|---|---|---|
+| `INTENT_MODEL` / `RESOLUTION_MODEL` | `ANTHROPIC_MODEL` | Different models per agent (e.g. Haiku for intent, Sonnet for replies) |
+| `LLM_PROXY_URL` | `https://llmproxy.ustrnd.com/` | Another Claude endpoint - also add its host to `EGRESS_ALLOWLIST` in `docker-compose.prod.yml`, or every call is refused |
+| `OIDC_AUDIENCE` | `retiq-api` | A different token audience |
+| `RAG_MODE` | `chroma` | `keyword` to skip vector search |
+| `LLM_FORCE_LOCAL` | `false` | `true` keeps every prompt on Ollama (ZDR / air-gapped) |
+| `JAEGER_IMAGE_TAG` | `2.5.0` | The Jaeger version cannot be pulled (`manifest unknown`) |
+| `OLLAMA_IMAGE_TAG` | `latest` | Pin the Ollama version you tested |
+| `ALLOWED_LINK_HOSTS` | *(none)* | Domains allowed as links in replies (output link filter) |
+
+**Do not set** in `.env.prod`:
+
+* `OTEL_EXPORTER_OTLP_ENDPOINT` - your value would replace the Jaeger address and traces would stop arriving.
+* Paths and service addresses (`OLLAMA_URL`, `RETAIL_DB_PATH`, `CHROMA_DIR`, `LOG_DIR`, `OIDC_LOCAL_KEY_PATH`,
+  `EGRESS_ALLOWLIST`, ...) - `docker-compose.prod.yml` sets them for the containers; values here are ignored.
+* `SESSION_SIGNING_KEY` - only used with `AUTH_MODE=demo`, which `FULL_PRODUCTION` refuses; `oidc_local` signs logins
+  with its own RSA key, created on first start on the `api-data` volume.
+
+If a value is wrong the API does not start: `docker compose ... logs api` shows `Refusing to start: ...` with the
+setting to fix.
 
 ### 3. TLS certificate for nginx
 
