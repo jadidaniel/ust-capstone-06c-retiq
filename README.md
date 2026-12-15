@@ -86,7 +86,7 @@ keyword retrieval with the same permission filter.
 | `oidc_local` | Built-in, file-based OpenID Connect issuer (`app/oidc_local.py`). RS256 tokens signed with an RSA key kept in `OIDC_LOCAL_KEY_PATH` (default `data/oidc/private_key.pem`, created on first start, git-ignored). Publishes `/.well-known/openid-configuration` and `/.well-known/jwks.json`. Users come from the seeded `users` table; no passwords. Set `OIDC_ISSUER` when the API is not on `http://localhost:8000`. |
 | `oidc` | Verify tokens from an external provider (Entra ID, Auth0, Keycloak ...) via `OIDC_ISSUER` / `OIDC_AUDIENCE`. |
 
-The login page has a **Customer / Supervisor** selector (it stands in for the Slack supervisor connector).
+The login page has a **Customer / Supervisor** selector (the supervisor review queue is in the app; the Slack connector is optional in the spec).
 `oidc_local` is an OIDC-compatible token issuer for local use; it has no `/authorize` / `/token` code flow.
 
 **Chat transport.** The UI chats over a WebSocket and falls back to REST if the socket is unavailable.
@@ -372,13 +372,19 @@ viewer link (default http://127.0.0.1:16686).
   before merging* (1 approval), *Require review from Code Owners*, *Require status checks to pass* (select
   `pytest + 24-control guardrail gate`), and *Do not allow bypassing the above settings*.
 
+## Spec options we chose
+
+* **Policy-as-code: Cedar.** Guardrail control 13 is "Cedar / OPA Policy-as-Code"; RetiQ uses the Cedar option
+  (`cedarpy`, in-process, rules in `policies/refund.cedar`). It enforces the spec's "OPA $50 cap" with the same rule:
+  auto-refund up to $50, supervisor review above.
+* **Supervisor alerts: in the app.** Slack is listed under *recommended* connectors. RetiQ keeps the supervisor
+  review queue in the UI (Review queue page and `/api/v1/hitl/*`); no Slack workspace is connected.
+
 ## Deviations from the spec (and why)
 
 | Spec | Implemented | Reason |
 |---|---|---|
-| OPA / Rego | **Cedar** (`cedarpy`, in-process) | No OPA binary/Docker allowed on the dev machine and the in-process Rego engine wasn't installable; control 13 allows "Cedar / OPA". Rules still live in a separate policy file. |
 | `@modelcontextprotocol/server-sqlite` (npm) | `app/mcp_server.py` | That npm package does not exist (404). Our server is also safer: read-only and OBO-scoped, no raw SQL. |
 | DuckDB (initial CLAUDE.md) | SQLite | Matches the spec stack and MCP setup. |
 | Real OIDC provider | `AUTH_MODE=demo` default, file-based `oidc_local` issuer, generic `oidc` mode | Works offline / without Docker; any OIDC issuer can be plugged in via `.env`. |
-| Slack supervisor connector | Customer / Supervisor selector on the login page; review queue in the UI | No Slack workspace available; the HITL queue is the same. |
 | REST chat only | REST **and** `/ws/chat` WebSocket | The UI uses the WebSocket and falls back to REST. |
