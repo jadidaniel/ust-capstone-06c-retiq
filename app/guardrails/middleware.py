@@ -42,7 +42,7 @@ from urllib.parse import unquote, urlparse
 logger = logging.getLogger(__name__)
 
 AI_LABEL = "AI-generated response (RetiQ assistant). Refund decisions are made by policy and, above $50, by a human supervisor."
-BLOCK_MESSAGE = "Sorry, I can't help with that request. ({layer}: {code})"
+BLOCK_MESSAGE = "I'm sorry, I can only help with orders, deliveries, stock and returns. Is there an order I can look at for you?  ({layer}: {code})"
 
 
 class GuardrailViolation(Exception):
