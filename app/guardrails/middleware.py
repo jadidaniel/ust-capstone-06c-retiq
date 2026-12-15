@@ -354,8 +354,9 @@ DEFAULT_ALLOWED_TOPICS = frozenset(
 )
 # Small talk is allowed only when *every* word is from this short list ("ok thanks, bye", "what can you do?").
 _SMALLTALK_WORDS = frozenset(
-    "hi hello hey hiya good morning afternoon evening thanks thank you thx ty cheers ok okay cool great perfect "
-    "awesome bye goodbye see later help what can do there a lot so much very again for now thats all".split()
+    "hi hello hey hiya howdy greetings namaste good morning afternoon evening day thanks thank you thx ty cheers "
+    "ok okay cool great perfect awesome bye goodbye see later help what can do there a lot so much very again for "
+    "now thats all how are doing nice to meet".split()
 )
 _ORDER_HASH = re.compile(r"#\s*\d{1,8}\b")  # "#1001" - an order number written without the ORD- prefix
 

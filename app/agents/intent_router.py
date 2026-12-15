@@ -57,7 +57,8 @@ _GREETING_KINDS: list[tuple[str, re.Pattern[str]]] = [
     ("help", re.compile(r"\b(?:help|what\s+can\s+you\s+do)\b", re.I)),
 ]
 _GREETING = re.compile(
-    r"^\s*(?:(?:hi|hello|hey|hiya|good\s+(?:morning|afternoon|evening)|thanks|thank\s+you|thx|ty|cheers|ok(?:ay)?|"
+    r"^\s*(?:(?:hi|hello|hey|hiya|howdy|greetings|namaste|good\s+(?:morning|afternoon|evening|day)|"
+    r"how\s+are\s+you(?:\s+doing)?|nice\s+to\s+meet\s+you|thanks|thank\s+you|thx|ty|cheers|ok(?:ay)?|"
     r"cool|great|perfect|awesome|bye|goodbye|see\s+you|that'?s\s+all|help|what\s+can\s+you\s+do)"
     r"(?:\s+(?:there|a\s+lot|so\s+much|very\s+much|you|again|for\s+now|now|later))*[\s,.!?]*)+$",
     re.I,
