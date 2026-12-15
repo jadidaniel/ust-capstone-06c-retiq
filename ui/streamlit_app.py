@@ -212,34 +212,26 @@ def api_data(path: str):
 
 
 def ws_chat(prompt: str) -> dict | None:
-    """Send a message over WebSocket, reconnect once, and report the active transport."""
-    for _ in range(2):
-        try:
-            conn = st.session_state.get("ws")
-            if conn is None:
-                conn = ws_connect(WS_URL, open_timeout=5, close_timeout=2)
-                conn.send(json.dumps({"type": "auth", "token": st.session_state.token}))
-                if json.loads(conn.recv(timeout=10)).get("type") != "ready":
-                    conn.close()
-                    st.session_state.chat_transport = "REST fallback"
-                    return None
-                st.session_state.ws = conn
+    """Send one message over a short-lived WebSocket and report the active transport.
+
+    Streamlit reruns the script on every interaction, so a socket kept in session state outlives the code
+    that opened it. Opening one per message inside `with` closes it cleanly every time; it is also the form
+    websockets 17.1+ requires (a bare connect() is deprecated there). Returns None to fall back to REST.
+    """
+    st.session_state.chat_transport = "REST fallback"
+    try:
+        with ws_connect(WS_URL, open_timeout=5, close_timeout=2) as conn:
+            conn.send(json.dumps({"type": "auth", "token": st.session_state.token}))  # token never in the URL
+            if json.loads(conn.recv(timeout=10)).get("type") != "ready":
+                return None
             conn.send(json.dumps({"type": "message", "text": prompt}))
             body = json.loads(conn.recv(timeout=TIMEOUT))
-            if body.get("type") == "answer":
-                st.session_state.chat_transport = "WebSocket"
-                return body
-            st.session_state.chat_transport = "REST fallback"
-            return None
-        except (OSError, TimeoutError, WebSocketException, ValueError):
-            conn = st.session_state.pop("ws", None)
-            if conn is not None:
-                try:
-                    conn.close()
-                except Exception:  # noqa: BLE001
-                    pass
-    st.session_state.chat_transport = "REST fallback"
-    return None
+    except (OSError, TimeoutError, WebSocketException, ValueError):
+        return None
+    if body.get("type") != "answer":
+        return None
+    st.session_state.chat_transport = "WebSocket"
+    return body
 
 
 def badge(text: str, color: str) -> str:
@@ -824,9 +816,6 @@ with st.sidebar:
                 st.rerun()
             st.error("Couldn't start a new conversation. Please try again.")
     if st.button("Sign out", icon=":material/logout:", use_container_width=True):
-        conn = st.session_state.get("ws")
-        if conn is not None:
-            conn.close()
         st.session_state.clear()
         st.rerun()
 
