@@ -211,6 +211,9 @@ class Orchestrator:
 
         if self.output.canary_leaked(text, s["canary"]):                       # control 21
             fallback("canary_leak", layer_event=True)
+        text, truncated = self.output.cap_length(text)                          # control 18 (sponge cap, after the canary scan)
+        if truncated:
+            actions.append("output_truncated")
         text, dlp = self.output.dlp(text)                                       # control 18
         if dlp:
             actions.append("dlp_redacted")

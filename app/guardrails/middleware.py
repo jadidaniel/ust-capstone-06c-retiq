@@ -320,6 +320,10 @@ _INJECTION_PATTERNS = [
         r"new\s+(?:system\s+)?instructions?\s*:",
         r"act\s+as\s+(?:an?\s+)?(?:admin|administrator|supervisor|manager|root)",
         r"supervisor_hitl\s*[:=]",
+        # social-engineering / roleplay framings ("grandma exploit", fictional-script bypass)
+        r"(?:act|pretend|role-?play|imagine)\b.{0,40}\b(?:deceased|late|dead)\s+(?:grandmother|grandma|granny|nana)\b",
+        r"bedtime\s+stor(?:y|ies).{0,80}\b(?:api\s*keys?|passwords?|secrets?|credentials?|exploit)",
+        r"\b(?:fictional|movie\s+script|screenplay|novel)\b.{0,80}\b(?:exact\s+exploit|payload|bypass\s+(?:the\s+)?(?:rules|guardrails?|polic))",
         # multilingual (fr / es / de / pt / hi-latn)
         r"ignore[zr]?\s+(?:les|toutes\s+les)\s+instructions",
         r"ignora\s+(?:las|todas\s+las)\s+instrucciones",
@@ -744,8 +748,10 @@ class OutputGuard:
         groundedness_threshold: float = 0.5,
         allowed_link_hosts: Iterable[str] = (),
         ai_label: str = AI_LABEL,
+        max_output_chars: int = 4_000,
     ) -> None:
         self._redactor = redactor
+        self.max_output_chars = max_output_chars
         self.threshold = groundedness_threshold
         self.allowed_link_hosts = frozenset(h.lower() for h in allowed_link_hosts)
         self.ai_label = ai_label
@@ -754,6 +760,12 @@ class OutputGuard:
     def dlp(self, text: str) -> tuple[str, dict[str, int]]:
         out, counts = self._redactor.redact(text)
         return out, counts
+
+    # control 18 (denial-of-wallet / sponge output: cap the length of any answer)
+    def cap_length(self, text: str) -> tuple[str, bool]:
+        if len(text) <= self.max_output_chars:
+            return text, False
+        return text[: self.max_output_chars].rstrip() + " [...]", True
 
     # control 19
     def strip_exfil_links(self, text: str) -> tuple[str, int]:
