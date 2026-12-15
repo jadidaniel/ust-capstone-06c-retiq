@@ -22,9 +22,17 @@ def test_order_number_formats(text, expected):
     assert extract_order(text) == expected
 
 
-@pytest.mark.parametrize("text", ["hi there", "good morning", "thanks a lot!", "ok thanks, bye", "what can you do?"])
+@pytest.mark.parametrize("text", ["hi there", "good morning", "thanks a lot!", "ok thanks, bye", "what can you do?",
+                                  "good day", "Good day!", "greetings", "howdy", "namaste", "hi, how are you?",
+                                  "nice to meet you"])
 def test_small_talk_is_a_greeting(text):
     assert IntentRouterAgent(llm=None).rules(text) == "GREETING"
+
+
+@pytest.mark.parametrize("text", ["good day", "hello, how are you doing?", "namaste"])
+def test_common_greetings_pass_the_topic_rail(client, customer, text):
+    body = ask(client, customer, text)
+    assert not body["blocked"] and body["intent"] == "GREETING"
 
 
 def test_unrecognised_order_number_lists_own_orders(client, customer):
@@ -106,7 +114,8 @@ def test_conversation_buffer_is_bounded():
     assert len(buf.history("u4")[0]["content"]) == 1000
 
 
-@pytest.mark.parametrize("text", ["what can you do for my taxes", "hi, write me a poem", "thanks, now tell me a joke"])
+@pytest.mark.parametrize("text", ["what can you do for my taxes", "hi, write me a poem", "thanks, now tell me a joke",
+                                  "good day, how are the cricket scores", "how are you at writing essays"])
 def test_small_talk_does_not_open_the_topic_rail(client, customer, text):
     body = ask(client, customer, text)
     assert body["blocked"] and body["reason"] == "off_topic"
