@@ -58,7 +58,7 @@ button[role="tab"][aria-selected="true"] p { color: #126a56 !important; }
 button[kind="primary"] { background: #126a59; border-color: #126a59; color: white; }
 button[kind="primary"]:hover { background: #0b5144; border-color: #0b5144; color: white; }
 [data-testid="stButton"] button, [data-testid="stSelectbox"] div[data-baseweb="select"] > div { border-radius: 6px; }
-[data-testid="stChatMessage"] { background: white; border: 1px solid var(--line); border-radius: 8px; padding: .8rem; }
+[data-testid="stChatMessage"] { background: white; border: 1px solid var(--line); border-radius: 10px; padding: .8rem; }
 [data-testid="stChatInput"] textarea { border-radius: 8px; }
 [data-testid="stMetric"] { background: white; border: 1px solid var(--line); border-radius: 8px; padding: .85rem 1rem; }
 div[data-testid="stExpander"] { border: 1px solid var(--line); border-radius: 8px; background: white; }
@@ -119,6 +119,63 @@ div[data-testid="stExpander"] { border: 1px solid var(--line); border-radius: 8p
 .retiq-feed span { color: #6a7c74; font-size: .8rem; }
 .retiq-note { background: #fff; border: 1px dashed #c6d6ce; border-radius: 8px; padding: .7rem .9rem; color: #5b6e67; font-size: .85rem; }
 [data-testid="stDataFrame"] { font-size: .86rem; }
+
+/* ---- responsive layout: container queries follow the space left beside the sidebar, not the window ---- */
+[data-testid="stMainBlockContainer"] { container-type: inline-size; container-name: page; }
+.st-key-shell > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"],
+.st-key-split > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] { flex-wrap: wrap; row-gap: 1rem; }
+.st-key-shell > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { container-type: inline-size; min-width: 0; }
+.st-key-shell > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child { flex: 1 1 480px !important; }
+.st-key-shell > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child { flex: 0 1 380px !important; min-width: 320px; }
+.st-key-split > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: 0; }
+.st-key-split > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child { flex: 1 1 220px !important; }
+.st-key-split > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child { flex: 2 1 320px !important; }
+[data-testid="stMainBlockContainer"] { padding-left: 2rem; padding-right: 2rem; }
+@container page (max-width: 960px) {
+  .st-key-shell > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:is(:first-child, :last-child) { flex: 1 1 100% !important; }
+  .st-key-assistant_panel { position: static !important; }
+  .st-key-assistant_feed { height: 380px !important; }
+}
+@container (max-width: 580px) {
+  .st-key-split > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:is(:first-child, :last-child) { flex: 1 1 100% !important; }
+  .st-key-order_list, [data-testid="stLayoutWrapper"]:has(> .st-key-order_list) { height: auto !important; max-height: 250px; }
+}
+
+/* ---- order list and detail ---- */
+.st-key-order_list button { justify-content: flex-start; text-align: left; padding: .65rem .8rem; border-radius: 10px;
+  background: #fff; border: 1px solid var(--line); color: var(--ink); min-height: 0; }
+.st-key-order_list button:hover { border-color: #7fb39d; color: var(--ink); background: #fbfdfc; }
+.st-key-order_list button[kind="primary"] { background: #eef7f2; border-color: #126a56; box-shadow: inset 4px 0 0 #126a56; color: var(--ink); }
+.st-key-order_list button > div, .st-key-order_list button > div > span { width: 100%; justify-content: flex-start; }
+.st-key-order_list button [data-testid="stMarkdownContainer"] { width: 100%; }
+.st-key-order_list button p { text-align: left; margin: 0; font-size: .86rem; line-height: 1.35; }
+.st-key-order_list button p:first-child { font-weight: 700; }
+.st-key-order_list button p:last-child { color: #61746d; }
+.retiq-detail { box-shadow: 0 6px 20px rgba(21, 54, 47, .06); }
+.retiq-dhead { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
+.retiq-dhead .price { font: 800 1.25rem 'Manrope', sans-serif; color: var(--ink); white-space: nowrap; }
+.retiq-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: .5rem; margin: .9rem 0 0; }
+.retiq-facts div { background: #f5f8f6; border-radius: 8px; padding: .5rem .65rem; min-width: 0; }
+.retiq-facts dt { font-size: .68rem; text-transform: uppercase; color: #7a8a84; font-weight: 700; }
+.retiq-facts dd { margin: .1rem 0 0; font-weight: 600; font-size: .88rem; color: var(--ink); overflow-wrap: anywhere; }
+.retiq-steps div { padding: 1.2rem .15rem 0; line-height: 1.2; font-size: .7rem; }
+.st-key-order_actions button p, .st-key-assistant_feed button p { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* ---- assistant panel ---- */
+.st-key-assistant_panel { position: sticky; top: 3.6rem; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  padding: 0 .75rem .75rem; box-shadow: 0 10px 28px rgba(21, 54, 47, .09); gap: .55rem; }
+.st-key-assistant_panel .retiq-panelhead { margin: 0 -.75rem; border-radius: 11px 11px 0 0; }
+[data-testid="stLayoutWrapper"]:has(> .st-key-assistant_feed) { height: auto !important; }
+.st-key-assistant_feed { background: #f6f9f7; border-radius: 10px; padding: .6rem; height: clamp(320px, calc(100vh - 330px), 620px) !important; }
+.st-key-assistant_feed [data-testid="stChatMessage"] { padding: .55rem .7rem; gap: .5rem; border-radius: 12px; font-size: .92rem;
+  margin-right: 1.25rem; box-shadow: none; }
+.st-key-assistant_feed [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
+  flex-direction: row-reverse; background: #e3f1ea; border-color: #c6e0d3; margin: 0 0 0 1.75rem; }
+.st-key-assistant_feed [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stChatMessageContent"] { text-align: right; }
+.st-key-assistant_feed [data-testid="stChatMessageAvatarCustom"] { width: 1.7rem; height: 1.7rem; }
+.st-key-assistant_feed button { border-radius: 999px; min-height: 2.1rem; padding: .25rem .8rem; background: #fff; }
+.st-key-assistant_feed button:hover { border-color: #126a56; color: #126a56; }
+.st-key-assistant_panel [data-testid="stChatInput"] { border-radius: 10px; }
 @media (max-width: 640px) {
     [data-testid="stMainBlockContainer"] { padding: 1rem .75rem 4rem; }
     [data-testid="stSidebar"] { min-width: 17rem; }
@@ -325,13 +382,13 @@ def ask_api(prompt: str) -> None:
     })
 
 
-def assistant_panel(context_order: str | None = None, height: int = 430) -> None:
-    """Docked assistant: a small chat window that stays beside the page content."""
+def assistant_panel(context_order: str | None = None, height: int = 460) -> None:
+    """Docked assistant: a small chat window that stays beside the page content (CSS resizes it)."""
     first_name = html.escape(st.session_state.name.split()[0])
     st.markdown(f"<div class='retiq-panelhead'><span>RetiQ assistant</span>"
-                f"<small>AI · answers are checked by guardrails</small></div>", unsafe_allow_html=True)
+                f"<small>AI · checked by guardrails</small></div>", unsafe_allow_html=True)
     history = st.session_state.history
-    feed = st.container(height=height, border=True)
+    feed = st.container(height=height, border=False, key="assistant_feed", autoscroll=True)
     with feed:
         if not history:
             st.markdown(f"**Hi {first_name}.** Ask about an order, a return or stock. "
@@ -365,10 +422,11 @@ def with_assistant(render_page, context_key: str | None = None) -> None:
     if not st.session_state.get("show_assistant", True):
         render_page()  # buttons that queue a message re-open the panel in their callback
         return
-    main, side = st.columns([3, 2], gap="large")
+    with st.container(key="shell"):
+        main, side = st.columns([3, 2], gap="large")
     with main:
         render_page()
-    with side:
+    with side, st.container(key="assistant_panel"):
         assistant_panel(st.session_state.get(context_key) if context_key else None)
 
 
@@ -402,39 +460,40 @@ def orders_page() -> None:
     search = st.text_input("Search orders", placeholder="Order ID or item name", key="order_search",
                            label_visibility="collapsed")
     visible = [o for o in orders if search.lower() in f"{o['order_id']} {o['item_name']}".lower()] if search else orders
-    listing, detail = st.columns([2, 3], gap="medium")
-    with listing, st.container(height=470, border=False):
+    with st.container(key="split"):
+        listing, detail = st.columns([2, 3], gap="medium")
+    with listing, st.container(height=470, border=False, key="order_list", gap="small"):
         if not visible:
             st.caption("No orders match your search.")
         for o in visible:
             selected = o["order_id"] == st.session_state.selected_order
-            label = f"{o['order_id']} · {o['item_name']}\n\n{str(o['status']).title()} · ${o['price']:,.2f}"
+            label = f"{o['order_id']} · ${o['price']:,.2f}\n\n{o['item_name']}\n\n{str(o['status']).title()}"
             if st.button(label, key=f"pick-order-{o['order_id']}", use_container_width=True,
                          type="primary" if selected else "secondary"):
                 st.session_state.selected_order = o["order_id"]
                 st.rerun()
     order = next(o for o in orders if o["order_id"] == st.session_state.selected_order)
     with detail:
-        lines = [f"Quantity {order['quantity']} · ${order['price']:,.2f} · ordered {order['order_date']}"]
-        if order.get("carrier"):
-            lines.append(f"Carrier {order['carrier']}" + (f" · tracking {order['tracking_ref']}" if order.get("tracking_ref") else ""))
-        if order.get("eta") and not order.get("delivered_date"):
-            lines.append(f"Estimated delivery {order['eta']}")
-        if order.get("delivered_date"):
-            lines.append(f"Delivered {order['delivered_date']}")
-        st.markdown(f"<div class='retiq-detail'><div class='retiq-eyebrow'>Order {html.escape(order['order_id'])}</div>"
-                    f"<h3>{html.escape(order['item_name'])}</h3>{pill(order['status'])}"
-                    f"{order_steps(str(order['status']))}"
-                    f"<div class='meta'>{'<br>'.join(html.escape(x) for x in lines)}</div></div>",
+        facts = [("Quantity", order["quantity"]), ("Ordered", order["order_date"]),
+                 ("Carrier", order.get("carrier")), ("Tracking", order.get("tracking_ref")),
+                 ("Delivered" if order.get("delivered_date") else "Expected",
+                  order.get("delivered_date") or order.get("eta"))]
+        grid = "".join(f"<div><dt>{name}</dt><dd>{html.escape(str(value))}</dd></div>"
+                       for name, value in facts if value not in (None, ""))
+        st.markdown(f"<div class='retiq-detail'><div class='retiq-dhead'><div>"
+                    f"<div class='retiq-eyebrow'>Order {html.escape(order['order_id'])}</div>"
+                    f"<h3>{html.escape(order['item_name'])}</h3>{pill(order['status'])}</div>"
+                    f"<div class='price'>${order['price']:,.2f}</div></div>"
+                    f"{order_steps(str(order['status']))}<dl class='retiq-facts'>{grid}</dl></div>",
                     unsafe_allow_html=True)
         oid = order["order_id"]
-        a, b = st.columns(2)
-        a.button("Where is it?", key=f"track-{oid}", icon=":material/local_shipping:", use_container_width=True,
-                 on_click=queue_message, args=(f"Where is {oid}?",))
-        b.button("Start a return", key=f"return-{oid}", icon=":material/keyboard_return:", use_container_width=True,
-                 disabled=str(order["status"]).lower() != "delivered",
-                 on_click=queue_message, args=(f"I want to return {oid}",),
-                 help="Returns open once the order is delivered.")
+        with st.container(horizontal=True, key="order_actions"):
+            st.button("Track order", key=f"track-{oid}", icon=":material/local_shipping:", use_container_width=True,
+                      on_click=queue_message, args=(f"Where is {oid}?",))
+            st.button("Return item", key=f"return-{oid}", icon=":material/keyboard_return:", use_container_width=True,
+                      disabled=str(order["status"]).lower() != "delivered",
+                      on_click=queue_message, args=(f"I want to return {oid}",),
+                      help="Returns open once the order is delivered.")
 
 
 def returns_page() -> None:
@@ -461,12 +520,10 @@ def returns_page() -> None:
         return
     for r in sorted(refunds, key=lambda x: x["created_at"], reverse=True):
         with st.container(border=True):
-            left, right = st.columns([3, 1], vertical_alignment="center")
-            left.markdown(f"**${r['amount']:,.2f}** · order {html.escape(r['order_id'])} &nbsp; {pill(r['status'])}",
-                          unsafe_allow_html=True)
-            left.caption(f"Request {r['request_id']} · {fmt_ts(r['created_at'])} · {r['reason']}")
-            if r.get("decided_at"):
-                right.caption(f"Decided {fmt_ts(r['decided_at'])}")
+            st.markdown(f"**${r['amount']:,.2f}** · order {html.escape(r['order_id'])} &nbsp; {pill(r['status'])}",
+                        unsafe_allow_html=True)
+            decided = f" · decided {fmt_ts(r['decided_at'])}" if r.get("decided_at") else ""
+            st.caption(f"Request {r['request_id']} · requested {fmt_ts(r['created_at'])}{decided} · {r['reason']}")
 
 
 def activity_page() -> None:
@@ -740,10 +797,12 @@ if is_customer:
         "Activity": activity_page,
         "Help": lambda: with_assistant(help_page),
     }
-    icons = {"Orders": "📦", "Returns": "↩️", "Activity": "🕘", "Help": "❔"}
+    icons = {"Orders": ":material/package_2:", "Returns": ":material/assignment_return:",
+             "Activity": ":material/history:", "Help": ":material/help:"}
 else:
     pages = {"Review queue": review_page, "History": history_page, "Security": security_page, "System": system_page}
-    icons = {"Review queue": "✅", "History": "🗂️", "Security": "🛡️", "System": "⚙️"}
+    icons = {"Review queue": ":material/fact_check:", "History": ":material/history:",
+             "Security": ":material/shield:", "System": ":material/monitor_heart:"}
 if st.session_state.get("workspace_page") not in pages:
     st.session_state.workspace_page = next(iter(pages))
 
